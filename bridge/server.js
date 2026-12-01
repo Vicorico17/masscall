@@ -135,7 +135,6 @@ sockets.on('connection',phone=>{
   else log('bridge.invalid_end_call_arguments',{callSid});
  }
  if(e.type==='session.output_audio.delta'){clearTimeout(firstOutputTimer);if(!receivedOutput){receivedOutput=true;firstOutputAt=Date.now();log('bridge.first_output_audio_received')}ending.audioStarted();if(!playback.append(e.delta)){log('bridge.output_backlog_limit',{callSid,maxPendingMs:Math.round(playback.maxPendingMs)});phone.close(1011,'Audio backlog');stop()}}
- if(e.type==='session.output_transcript.delta'&&ending.assistantTranscript(e.delta))log('bridge.end_call_signature_fallback',{callSid});
  if(e.type==='session.closed'){clearTimeout(closeTimeout);live.close();phone.close();stop();}
  if(e.type==='error'){log('bridge.openai_session_error',{code:e.error?.code||'unknown',message:String(e.error?.message||'unknown').slice(0,240),eventId:e.error?.client_event_id});phone.close(1011,'Voice session error');stop()}
  }catch(error){log('bridge.openai_event_parse_error',{message:String(error.message||'unknown').slice(0,160)});phone.close(1011,'Invalid voice event');stop()}});

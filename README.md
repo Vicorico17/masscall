@@ -63,7 +63,7 @@ Before a real call, choose **Rehearse this setup** to role-play a text conversat
 
 After a real call ends, use **Review outcome** in the call log to record the result, agreed next step, optional follow-up date, and notes. Call context and reviews are stored in browser local storage only. The log links to the Twilio recording but does not transcribe or automatically analyze it.
 
-Normal closings invite the recipient to visit `masscall.vercel.app` for voice AI agents, then finish with the exact Romanian signature “pupa vico. am plecat”. A request to stop skips the promotion. The agent must invoke `end_call` before closing; detecting the signature in assistant output also starts hang-up if the model misses the tool. Both bridge and LiveKit wait for playback to settle, with a 20-second fallback after an ending request or signature detection. This does not guarantee a model will recognize every completion condition; verify real audio and disconnect behavior after deploying the bridge/worker. The selected People category guides tone and relevant questions while preserving the call objective.
+The agent invokes `end_call` before a short, neutral Romanian goodbye. Both bridge and LiveKit wait for playback to settle, with a 20-second fallback after a valid ending request. Ordinary pauses and spoken phrases alone do not trigger disconnect. Verify real audio and hangup behavior on the deployed voice bridge before relying on it. The selected People category guides tone and relevant questions while preserving the call objective.
 
 ## Test two simultaneous calls
 
