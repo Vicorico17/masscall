@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildLiveSessionConfig,openingInstructions} from '../lib/live-session.js';
+import {demoAgent, demoObjective} from '../lib/demo.js';
 
 test('GPT-Live session applies the selected voice, Responses model, reasoning and web search',()=>{
  const session=buildLiveSessionConfig({name:'Andreea',company:'Masscall',voice:'gleam',backendModel:'gpt-6-luna',reasoningEffort:'medium',webSearch:true,backendPrompt:'Research current opening hours.'},'Ioana','Confirm appointment');
@@ -46,9 +47,8 @@ test('live call language instruction covers the configured goodbye too',()=>{
  assert.match(session.instructions,/Speak only in Romanian throughout the call/);
  assert.match(session.instructions,/friendly goodbye in Romanian/);
  assert.match(session.instructions,/Andreea, Vico's AI agent/);
- assert.match(session.instructions,/visit masscall\.vercel\.app/);
- assert.match(session.instructions,/pupa vico\. am plecat/);
- assert.match(session.instructions,/For a caller-requested stop, skip promotion and end promptly/);
+ assert.doesNotMatch(session.instructions,/masscall\.vercel\.app|pupa vico/);
+ assert.match(session.instructions,/For a caller-requested stop, delegate end_call with caller_requested_end promptly/);
  assert.match(buildLiveSessionConfig({language:'Italian',opening:'Bună ziua!'}).instructions,/naturally convey this opening/);
 });
 
@@ -63,7 +63,11 @@ test('per-call plan controls the opening, discussion points, closing and hangup 
 });
 
 test('demo calls identify the AI but do not mention recording',()=>{
- const session=buildLiveSessionConfig({language:'Romanian'},'','',undefined,false);
+ const session=buildLiveSessionConfig(demoAgent,'',demoObjective,undefined,false);
+ assert.equal(session.audio.output.voice,'marin');
+ assert.match(session.instructions,/Sunt Andreea, agentul AI al lui Vico\./);
+ assert.match(session.instructions,/Putem vorbi un minut\?/);
+ assert.doesNotMatch(session.instructions,/Acesta este apelul tău demonstrativ|masscall\.vercel\.app|pupa vico/);
  const opening=openingInstructions({language:'Romanian'},'','',false);
  assert.match(session.instructions,/Never claim to be human/);
  assert.doesNotMatch(session.instructions,/recording disclosure/);

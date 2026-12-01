@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCallEnding, closingInstructions, hasFinalSignOff } from '../lib/call-ending.js';
+import { createCallEnding, closingInstructions } from '../lib/call-ending.js';
 
 function harness() {
   let now = 0, next = 0, empty = true;
@@ -27,7 +27,7 @@ function harness() {
 
 test('normal silence never ends an unfinished call', () => {
   const h = harness();
-  h.ending.audioStarted(); h.ending.assistantTranscript('Aveți un moment?');
+  h.ending.audioStarted();
   h.setEmpty(true); h.tick(60000);
   assert.deepEqual(h.finished, []);
 });
@@ -48,16 +48,6 @@ test('end tool waits for speech and acknowledged playback, including resumed aud
   assert.equal(h.timers.size, 0);
 });
 
-test('signature split across transcript fragments ends a call even without its tool', () => {
-  const h = harness(); h.setEmpty(false);
-  assert.equal(h.ending.assistantTranscript('Vizitați Masscall. Pu'), false);
-  assert.equal(h.ending.assistantTranscript('pa Vico. Am ple'), false);
-  assert.equal(h.ending.assistantTranscript('cat!'), true);
-  h.tick(2000); assert.deepEqual(h.finished, []);
-  h.setEmpty(true); h.tick(1200);
-  assert.deepEqual(h.finished, ['assistant_goodbye_finished']);
-});
-
 test('duplicate end requests cannot reset the deadline when speech or marks never arrive', () => {
   for (const blocked of [false, true]) {
     const h = harness(); h.setEmpty(!blocked);
@@ -71,24 +61,17 @@ test('duplicate end requests cannot reset the deadline when speech or marks neve
   }
 });
 
-test('disconnect cancels every pending hangup and clears transcript state', () => {
+test('disconnect cancels every pending hangup', () => {
   const h = harness(); h.ending.request(); h.ending.audioStarted(); h.setEmpty(true);
   h.ending.dispose(); h.tick(30000);
   assert.deepEqual(h.finished, []);
-  assert.equal(h.ending.assistantTranscript('pupa vico. am plecat'), false);
   assert.equal(h.timers.size, 0);
 });
 
-test('recognizes only the complete signature at the end, allowing speech punctuation', () => {
-  assert.equal(hasFinalSignOff('Pupă Vico, am plecat!'), true);
-  for (const text of ['am plecat', 'pupa vico', 'pupa vico. am plecat este o expresie', '"pupa vico. am plecat"']) {
-    assert.equal(hasFinalSignOff(text), false, text);
+test('closing is a neutral Romanian goodbye and stops invite no follow-up', () => {
+  for (const reason of ['goal_complete', 'caller_requested_end']) {
+    assert.match(closingInstructions(reason), /Mulțumesc\. O zi bună!/);
+    assert.doesNotMatch(closingInstructions(reason), /masscall\.vercel\.app|pupa vico/);
   }
-});
-
-test('closing promotes Masscall before the exact signature and skips promotion for a stop', () => {
-  assert.match(closingInstructions(), /masscall\.vercel\.app.*pupa vico\. am plecat/);
-  assert.match(closingInstructions('caller_requested_end'), /Skip promotion/);
-  assert.doesNotMatch(closingInstructions('caller_requested_end'), /masscall\.vercel\.app/);
-  assert.match(closingInstructions('caller_requested_end'), /pupa vico\. am plecat/);
+  assert.match(closingInstructions('caller_requested_end'), /without another question or a recap/);
 });

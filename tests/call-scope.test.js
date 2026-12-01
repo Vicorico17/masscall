@@ -51,7 +51,8 @@ test('live calls and rehearsals adapt to the selected category while keeping the
       assert.match(prompt, /Keep the stated objective and completion condition unchanged/);
       assert.match(prompt, /Confirm delivery/);
       assert.match(prompt, /The delivery time is confirmed/);
-      assert.match(prompt, /pupa vico\. am plecat/);
+      assert.match(prompt, /Keep the closing neutral/);
+      assert.doesNotMatch(prompt, /masscall\.vercel\.app|pupa vico/);
     }
   }
 });
