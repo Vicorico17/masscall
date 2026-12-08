@@ -69,11 +69,6 @@ export default defineAgent({
       if (speaking) ending.audioStarted();
       ending.playbackChanged();
     });
-    session.on(voice.AgentSessionEventTypes.ConversationItemAdded, ({ item }) => {
-      if (item.role === 'assistant' && !item.interrupted && ending.assistantTranscript(item.textContent || '')) {
-        log('livekit.end_call_signature_fallback', { room: ctx.room.name });
-      }
-    });
     session.on(voice.AgentSessionEventTypes.Close, () => ending.dispose());
     session.on(voice.AgentSessionEventTypes.MetricsCollected, (event) => {
       log('livekit.agent_metrics', { room: ctx.room.name, metrics: event.metrics });
