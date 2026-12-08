@@ -10,7 +10,7 @@ function fixture(){
  for(let i=0;i<count;i++){
   const t=i/rate,on=(...areas)=>areas.some(([a,b])=>t>=a&&t<b),value=Math.round(4200*Math.sin(i/9));
   if(on([1,1.8],[5.5,6.2],[8,8.5]))wav.writeInt16LE(value,44+i*4);
-  if(on([.1,.6],[4.8,5],[6,7]))wav.writeInt16LE(value,46+i*4);
+  if(on([.1,.6],[4.1,4.35],[4.8,5],[6,7]))wav.writeInt16LE(value,46+i*4);
  }
  return wav;
 }
@@ -54,6 +54,8 @@ try{
  await page.setViewportSize({width:390,height:844});
  await page.locator('#timing-caller').selectOption('0');
  const report=page.locator('[data-timing-summary]');
+ await expect(report).toContainText('maxim: 2,30 s');
+ await page.getByLabel('Începutul răspunsului:').selectOption('4800');
  await expect(report).toContainText('maxim: 3,00 s');
  await expect(report).toContainText('1 suprapuneri');
  await expect(report).toContainText('1 fără răspuns detectat');
@@ -61,8 +63,8 @@ try{
  await page.getByRole('button',{name:'Generează transcriptul cu OpenAI'}).click();
  const transcript=page.locator('[data-transcript-lines]');
  const reply=transcript.locator('li').filter({hasText:'Acesta e răspunsul.'});
- await expect(reply).toContainText('A răspuns după 3,00 s');
- await expect(transcript.locator('li').filter({hasText:'Bună!'})).not.toContainText('A răspuns după');
+ await expect(reply).toContainText('Răspuns selectat după 3,00 s');
+ await expect(transcript.locator('li').filter({hasText:'Bună!'})).not.toContainText('Început detectat după');
  await expect(transcript.locator('li').filter({hasText:'Am răspuns peste tine.'})).toContainText('Suprapunere: 0,20 s');
  await expect(transcript).toContainText('Fără răspuns detectat');
  await page.getByRole('button',{name:'Ascultă la marcaj'}).first().click();
