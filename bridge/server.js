@@ -1,3 +1,4 @@
+import {runRecordingTranscript} from '../lib/recording-transcript.js';
 import { createCallEnding, closingInstructions } from '../lib/call-ending.js';
 import { buildLiveSessionConfig, openingInstructions, withSeededOpening } from '../lib/live-session.js';
 import http from 'node:http';
@@ -28,11 +29,15 @@ const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  if(req.method==='GET'&&pathname==='/health')return reply(res,200,{status:'ok',version:process.env.RENDER_GIT_COMMIT?.slice(0,7)||'local'});
  if(req.method==='GET'&&pathname==='/livekit-health'){const ready=await livekitWorkerReady();return reply(res,ready?200:503,{ready,agentName:livekitAgentName()})}
- if(req.method!=='POST'||!['/prompts','/rehearsal'].includes(pathname))return reply(res,404,{error:'Not found.'});
+ if(req.method!=='POST'||!['/prompts','/rehearsal','/recording-transcript'].includes(pathname))return reply(res,404,{error:'Not found.'});
  if(!equal(req.headers.authorization,`Bearer ${process.env.VOICE_BRIDGE_SECRET}`))return reply(res,401,{error:'Authentication required.'});
  try{
   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>24000)return reply(res,413,{error:'Request is too large.'})}
   const body=JSON.parse(raw||'{}');
+  if(pathname==='/recording-transcript'){
+   try{return reply(res,200,{segments:await runRecordingTranscript(body||{})})}
+   catch(error){return reply(res,error.status>=400&&error.status<600?error.status:502,{error:error.status&&error.status<500?error.message:'Nu am putut genera transcriptul.'})}
+  }
   if(pathname==='/rehearsal'){
    let rehearsal;try{rehearsal=normalizeRehearsalRequest(body)}catch(error){return reply(res,400,{error:error.message||'Invalid rehearsal request.'})}
    const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:rehearsal.agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',instructions:rehearsalInstructions(rehearsal),input:rehearsalInput(rehearsal),text:{format:{type:'json_object'}},max_output_tokens:350,store:false}),signal:AbortSignal.timeout(30000)});

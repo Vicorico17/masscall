@@ -1,3 +1,4 @@
+import {validateTranscriptRequest} from '../lib/recording-transcript.js';
 import { normalizeIdentity } from '../public/identity.js';
 import {authorize,twilio,readBody,json,requireReadyBridge} from '../lib/telephony.js';
 import {buildCallTwiml} from '../lib/call-context.js';
@@ -35,6 +36,23 @@ export default async function handler(req,res){
  }
  if(req.method!=='POST')return json(res,405,{error:'Method not allowed.'});
  const body=await readBody(req);
+ if(action==='recording-transcript'){
+  const input=validateTranscriptRequest(body||{});
+  let bridge;
+  try{
+   bridge=new URL(process.env.VOICE_BRIDGE_URL);
+   if(bridge.protocol!=='wss:'||bridge.pathname!=='/media'||bridge.search||bridge.hash||bridge.username||bridge.password||!process.env.VOICE_BRIDGE_SECRET)throw new Error();
+   bridge.protocol='https:';bridge.pathname='/recording-transcript';
+  }catch{return json(res,503,{error:'Serviciul de transcriere nu este configurat.'})}
+  let response;
+  try{
+   response=await fetch(bridge,{method:'POST',redirect:'error',headers:{Authorization:`Bearer ${process.env.VOICE_BRIDGE_SECRET}`,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(65000)});
+  }catch{return json(res,502,{error:'Serviciul de transcriere nu a răspuns.'})}
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return json(res,response.status,{error:result.error||'Serviciul de transcriere nu este disponibil.'});
+  if(!Array.isArray(result.segments))return json(res,502,{error:'Transcriptul nu este disponibil.'});
+  return json(res,200,{segments:result.segments});
+ }
  if(action==='rename-number'){
  const sid=String(body.sid||''),friendlyName=String(body.friendlyName||'').trim();
  if(!/^PN[0-9a-f]{32}$/i.test(sid))return json(res,400,{error:'Select a valid Twilio number.'});

@@ -44,10 +44,23 @@ export function timingStats(rows){
   overlaps:rows.filter(r=>r.gapMs<0).length,noReply:rows.filter(r=>r.gapMs===null).length};
 }
 
+// Speech recognition locates the text; measured acoustic onsets supply the
+// gap. Never use recognition timestamps to calculate the displayed delay.
+export function transcriptTimeline(segments,callerChannel,rows){
+ const timeline=segments.map(segment=>({...segment,role:segment.channel===callerChannel?'caller':'agent',gaps:[]}));
+ for(const row of rows){
+  const atMs=row.agentStartMs??row.callerEndMs;
+  const nearby=timeline.filter(entry=>entry.role==='agent'&&Math.abs(entry.startMs-atMs)<=450);
+  if(row.agentStartMs!==null&&nearby.length===1&&nearby[0].gaps.length===0)nearby[0].gaps.push(row);
+  else timeline.push({role:'marker',startMs:atMs,gaps:[row]});
+ }
+ return timeline.sort((a,b)=>a.startMs-b.startMs);
+}
+
 const seconds=ms=>new Intl.NumberFormat('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(ms/1000)+' s';
-export function bindReplyTiming(host,player,load){
+export function bindReplyTiming(host,player,load,loadTranscript){
  const launch=host.querySelector('button'),status=host.querySelector('[role=status]'),details=host.querySelector('[data-timing-details]');
- let context,source,buffer,closed=false;
+ let context,source,buffer,closed=false,segments=null,transcriptRequest=null;
  const stop=()=>{if(source){source.stop();source=null}};
  launch.onclick=async()=>{
   launch.disabled=true;
@@ -59,12 +72,13 @@ export function bindReplyTiming(host,player,load){
    if(closed)return;
    if(buffer.numberOfChannels!==2||buffer.duration>310)throw new Error('Analiza necesită o înregistrare cu două piste, de maximum 5 minute.');
    const tracks=[0,1].map(i=>activitySpans(buffer.getChannelData(i),buffer.sampleRate));
-   if(tracks.some(t=>!t.length))throw new Error('Nu am găsit sunet utilizabil pe ambele piste.');
+   if(tracks.every(t=>!t.length))throw new Error('Nu am găsit sunet utilizabil pe niciuna dintre piste.');
    status.textContent='';
    details.innerHTML=`
     <div class="modal-actions"><button type="button" class="btn" data-solo="0">Ascultă pista 1</button><button type="button" class="btn" data-solo="1">Ascultă pista 2</button><button type="button" class="btn" data-stop>Oprește pista</button></div>
     <div class="field"><label for="timing-caller">Care este pista apelantului?</label><select id="timing-caller"><option value="">Alege după ce asculți</option><option value="0">Pista 1</option><option value="1">Pista 2</option></select></div>
-    <div data-timing-report></div>`;
+    <div data-timing-report></div>
+    <div data-call-transcript></div>`;
    details.querySelector('[data-stop]').onclick=stop;
    for(const button of details.querySelectorAll('[data-solo]'))button.onclick=async()=>{
     try{
@@ -82,12 +96,63 @@ export function bindReplyTiming(host,player,load){
    };
    details.querySelector('select').onchange=e=>{
     stop();const report=details.querySelector('[data-timing-report]');
-    if(e.currentTarget.value===''){report.replaceChildren();return}
+    const transcript=details.querySelector('[data-call-transcript]');
+    if(e.currentTarget.value===''){report.replaceChildren();transcript.replaceChildren();return}
     const i=Number(e.currentTarget.value),rows=estimateReplies(tracks[i],tracks[1-i]);
     report.innerHTML=`<p class="hint">Estimări din înregistrare, nu din transcript. Salutul nu este inclus. Zgomotul sau un «mhm» pot fi detectate ca răspuns. Ascultă și debifează marcajele greșite. Măsurarea nu include întârzierile până la difuzorul telefonului.</p><p data-timing-summary role="status"></p><button class="btn" type="button" data-copy-timing>Copiază timpii</button><ol></ol>`;
     const list=report.querySelector('ol'),summary=report.querySelector('[data-timing-summary]');
+    if(loadTranscript)transcript.innerHTML=`
+     <h3>Transcript cu timpi de răspuns</h3>
+     <p class="hint">Pentru text, Masscall trimite cele două piste la OpenAI. Se pot aplica tarife de transcriere. Masscall nu salvează transcriptul. Generează-l doar dacă ai acordul necesar.</p>
+     <button type="button" class="btn" data-generate-transcript>Generează transcriptul cu OpenAI</button>
+     <p class="hint" role="status"></p><ol data-transcript-lines></ol>`;
+    const lines=transcript.querySelector('[data-transcript-lines]');
+    const clipAt=ms=>{stop();player.currentTime=Math.max(0,ms/1000-1);player.play().catch(()=>{})};
+    const gapLabel=row=>row.gapMs===null?'Fără răspuns detectat':row.gapMs<0?`Suprapunere: ${seconds(-row.gapMs)}`:`A răspuns după ${seconds(row.gapMs)}`;
+    const renderTranscript=selected=>{
+     if(!lines||segments===null)return;
+     lines.replaceChildren();
+     for(const entry of transcriptTimeline(segments,i,selected)){
+      const line=document.createElement('li'),heading=document.createElement('strong');
+      const who=entry.role==='caller'?'Apelant':entry.role==='agent'?'Agent':'Marcaj audio';
+      heading.textContent=`${seconds(entry.startMs)} · ${who}`;
+      line.append(heading);
+      for(const row of entry.gaps){
+       const timing=document.createElement('span');
+       timing.className='tag';timing.textContent=gapLabel(row);line.append(' ',timing);
+      }
+      if(entry.text){const text=document.createElement('p');text.textContent=entry.text;line.append(text)}
+      const listen=document.createElement('button');listen.type='button';listen.className='btn';listen.textContent='Redă fragmentul';
+      listen.onclick=()=>clipAt(entry.startMs);line.append(listen);
+      lines.append(line);
+     }
+    };
+    const selectedRows=()=>rows.filter((_,k)=>list.children[k].querySelector('input').checked);
+    const generate=transcript.querySelector('[data-generate-transcript]');
+    if(generate){
+     generate.hidden=segments!==null;
+     const message=transcript.querySelector('[role=status]');
+     const finish=async()=>{
+      generate.disabled=true;message.textContent='Generăm textul transcriptului…';
+      try{
+       segments=await transcriptRequest;
+       if(closed||!generate.isConnected)return;
+       generate.hidden=true;
+       message.textContent=segments.length?'Text automat. Timpii sunt estimați din audio. Marcajele nealiniate apar separat.':'Nu s-a identificat text. Sunt afișate doar marcajele audio.';
+       renderTranscript(selectedRows());
+      }catch(error){if(!closed&&generate.isConnected){message.textContent=error.message;generate.disabled=false}}
+     };
+     generate.onclick=()=>{
+      if(transcriptRequest)return;
+      transcriptRequest=Promise.resolve().then(loadTranscript).finally(()=>{transcriptRequest=null});
+      void finish();
+     };
+     if(transcriptRequest)void finish();
+    }
     const refresh=()=>{
-     const stats=timingStats(rows.filter((_,k)=>list.children[k].querySelector('input').checked));
+     const selected=selectedRows();
+     const stats=timingStats(selected);
+     renderTranscript(selected);
      summary.textContent=(stats.count?`Mediană estimată: ${seconds(stats.medianMs)} · maxim: ${seconds(stats.maxMs)} · ${stats.count} pauze`:'Nicio pauză de răspuns măsurabilă')+` · ${stats.overlaps} suprapuneri · ${stats.noReply} fără răspuns detectat`;
     };
     report.querySelector('[data-copy-timing]').onclick=async()=>{
@@ -102,7 +167,7 @@ export function bindReplyTiming(host,player,load){
      check.type='checkbox';check.checked=true;check.onchange=refresh;
      label.append(check,' '+seconds(row.callerEndMs)+' · '+(row.gapMs===null?'fără răspuns detectat':row.gapMs<0?`suprapunere de ${seconds(-row.gapMs)}`:`pauză de ${seconds(row.gapMs)}`));
      listen.className='btn';listen.type='button';listen.textContent='Ascultă la marcaj';
-     listen.onclick=()=>{stop();player.currentTime=Math.max(0,Math.min(row.callerEndMs,row.agentStartMs??row.callerEndMs)/1000-1);player.play().catch(()=>{})};
+     listen.onclick=()=>clipAt(Math.min(row.callerEndMs,row.agentStartMs??row.callerEndMs));
      li.append(label,' ',listen);list.append(li);
     }
     refresh();

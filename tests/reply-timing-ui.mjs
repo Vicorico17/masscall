@@ -27,6 +27,16 @@ try{
   if(action==='numbers')return respond({incoming_phone_numbers:[]});
   if(action==='calls')return respond({calls:[{sid:call,to:'+40000000000',from:'+40000000001',status:'completed',duration:'10'}]});
   if(action==='recordings')return respond({recordings:[{sid:recording,status:'completed',channels:2,duration:10}]});
+  if(action==='recording-transcript'){
+   assert.deepEqual(route.request().postDataJSON(),{recording,call,consent:true});
+   return respond({segments:[
+    {channel:1,startMs:100,endMs:600,text:'Bună!'},
+    {channel:0,startMs:1000,endMs:1800,text:'O întrebare.'},
+    {channel:1,startMs:4860,endMs:5000,text:'Acesta e răspunsul.'},
+    {channel:0,startMs:5500,endMs:6200,text:'Încă o întrebare.'},
+    {channel:1,startMs:6060,endMs:7000,text:'Am răspuns peste tine.'}
+   ]});
+  }
   if(action==='audio'){
    assert.equal(route.request().headers().authorization,'Bearer fictional-token-1234567890');
    if(url.searchParams.get('channels')==='2'&&failStereo)return route.fulfill({status:422});
@@ -47,6 +57,14 @@ try{
  await expect(report).toContainText('maxim: 3,00 s');
  await expect(report).toContainText('1 suprapuneri');
  await expect(report).toContainText('1 fără răspuns detectat');
+ assert.equal(requests.filter(([,a])=>a==='recording-transcript').length,0);
+ await page.getByRole('button',{name:'Generează transcriptul cu OpenAI'}).click();
+ const transcript=page.locator('[data-transcript-lines]');
+ const reply=transcript.locator('li').filter({hasText:'Acesta e răspunsul.'});
+ await expect(reply).toContainText('A răspuns după 3,00 s');
+ await expect(transcript.locator('li').filter({hasText:'Bună!'})).not.toContainText('A răspuns după');
+ await expect(transcript.locator('li').filter({hasText:'Am răspuns peste tine.'})).toContainText('Suprapunere: 0,20 s');
+ await expect(transcript).toContainText('Fără răspuns detectat');
  await page.getByRole('button',{name:'Ascultă la marcaj'}).first().click();
  await expect.poll(()=>page.locator('dialog audio').evaluate(audio=>audio.currentTime)).toBeGreaterThan(.7);
  await page.locator('#reply-timing input[type=checkbox]').first().uncheck();
@@ -57,7 +75,7 @@ try{
  await page.setViewportSize({width:1280,height:1000});
  await open();await analyze();
  await expect(page.getByText('Înregistrarea nu are două piste separate.')).toBeVisible();
- assert.ok(requests.every(([method])=>method==='GET'),'Analyzing an existing recording must not place calls or write to the server.');
+ assert.deepEqual(requests.filter(([method])=>method!=='GET'),[['POST','recording-transcript']]);
  assert.deepEqual(errors,[]);
  console.log('Owner recording timing report: stereo, skipped greeting, playback, overlap, no reply, unavailable stereo, mobile.');
 }finally{await browser.close()}
