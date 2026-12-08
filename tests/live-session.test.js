@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildLiveSessionConfig,openingInstructions} from '../lib/live-session.js';
+import {buildLiveSessionConfig,openingInstructions,withSeededOpening} from '../lib/live-session.js';
 import {demoAgent, demoObjective} from '../lib/demo.js';
 
 test('GPT-Live session applies the selected voice, Responses model, reasoning and web search',()=>{
@@ -92,4 +92,17 @@ test('startup append stays far below 500 tokens even with maximal custom context
  assert.match(session.instructions,/Discuss the appointment/);
  assert.match(session.instructions,/# Mandatory call scope/);
  assert.match(session.delegation.responses.instructions,/# Mandatory call scope/);
+});
+
+test('seeded opening starts with one trusted greeting cue without changing the configured voice or recording disclosure',()=>{
+ const publicSession=buildLiveSessionConfig(demoAgent,'',demoObjective,undefined,false);
+ const ownerSession=buildLiveSessionConfig({},'', '', undefined,true);
+ for(const original of [publicSession,ownerSession]){
+  const {input,...unchanged}=withSeededOpening(original);
+  assert.deepEqual(unchanged,original);
+  assert.equal(original.input,undefined);
+  assert.deepEqual(input,[{type:'message',role:'developer',content:[{type:'input_text',text:openingInstructions()}]}]);
+ }
+ assert.doesNotMatch(publicSession.instructions,/call is being recorded/i);
+ assert.match(ownerSession.instructions,/call is being recorded/i);
 });

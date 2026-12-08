@@ -45,6 +45,10 @@ For pacing checks, Render logs `bridge.caller_interruption` when recent caller s
 
 The live call center includes **People** and **Call templates**. Save a person with a target group, company, role, and background; choose them before dialing to populate the contact details. Five Romanian call plans cover a quick conversation test, prospect introductions, appointment confirmations, customer follow-ups, and service feedback. Choose one to prefill the call, edit it, and save it as a reusable template. Saved templates can be associated with a target group. Selecting a person preserves the chosen call objective. The completion condition is passed into the live agent instructions and governs when it calls `end_call`; callers can still ask to stop at any time. People, groups, and templates are stored in this browser's local storage, so they are not shared across browsers or devices.
 
+### Isolated opening latency comparison
+
+The direct bridge uses the existing post-start greeting by default. In an isolated test service only, set `MASSCALL_STARTUP_GREETING=seeded` to send the same greeting cue in the initial session request. Early caller audio still flows after session readiness, and LiveKit is unchanged. Check `bridge.call_timing` for `openingMode`, `liveConnectedMs`, `liveSessionStartedMs` and `firstPlayedMs` (all elapsed from Twilio stream start). The first playback acknowledgement is not proof of audible speech. Use the same caller, script, voice and warm bridge, and listen for one complete disclosure and greeting, including if the caller starts talking early. This experiment does not remove the provider connection or session start time.
+
 ### Optional LiveKit comparison
 
 The call form can send a test call through LiveKit Cloud's Twilio Connector while keeping the existing Twilio number and GPT-Live model. This is a comparison path, not a lower-cost guarantee: OpenAI, Twilio, and LiveKit usage can all be billed. LiveKit's connector is a LiveKit Cloud feature. The same Render bridge service can also run the LiveKit agent worker, so no second Render service is needed.

@@ -1,5 +1,5 @@
 import { createCallEnding, closingInstructions } from '../lib/call-ending.js';
-import { buildLiveSessionConfig, openingInstructions } from '../lib/live-session.js';
+import { buildLiveSessionConfig, openingInstructions, withSeededOpening } from '../lib/live-session.js';
 import http from 'node:http';
 import {createHmac} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -64,9 +64,10 @@ server.on('upgrade',(req,socket,head)=>{
  sockets.handleUpgrade(req,socket,head,ws=>sockets.emit('connection',ws));
 });
 const used=new Map();
+const seededOpening=process.env.MASSCALL_STARTUP_GREETING==='seeded';
 const voices=new Set(['marin','cedar','quartz','ripple','vesper','willow','stone','gleam']);
 sockets.on('connection',phone=>{
- let live,started=false,streamSid,callSid,stopping=false,closeTimeout,paceTimer,playback,inputQueue=[],receivedMedia=false,sentInput=false,receivedOutput=false,sessionReadyTimer,firstOutputTimer,openingAccepted=false,streamStartedAt,sessionStartedAt,firstInputAt,firstOutputAt,firstPlayedAt,lastClearAt=0,lastCallerTranscriptEndMs=-1,pendingCallerEndMs=-1;const responseGaps=[];let inputTranscriptDeltas=0,outputTranscriptDeltas=0,interruptions=0;
+ let live,started=false,streamSid,callSid,stopping=false,closeTimeout,paceTimer,playback,inputQueue=[],receivedMedia=false,sentInput=false,receivedOutput=false,sessionReadyTimer,firstOutputTimer,openingAccepted=false,streamStartedAt,liveConnectedAt,sessionStartedAt,firstInputAt,firstOutputAt,firstPlayedAt,lastClearAt=0,lastCallerTranscriptEndMs=-1,pendingCallerEndMs=-1;const responseGaps=[];let inputTranscriptDeltas=0,outputTranscriptDeltas=0,interruptions=0;
  log('bridge.twilio_connected');
  const sendPhone=e=>{if(phone.readyState===WebSocket.OPEN)phone.send(JSON.stringify(e))};
  const sendLive=e=>{if(live?.readyState===WebSocket.OPEN)live.send(JSON.stringify(e))};
@@ -84,7 +85,7 @@ sockets.on('connection',phone=>{
   sendLive({type:'response.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify({status:valid?'ending':'invalid_arguments',instruction})}});
   sendLive({type:'response.create'});
  };
- phone.on('error',error=>{log('bridge.twilio_socket_error',{message:String(error.message||'unknown').slice(0,240)});stop()});phone.on('close',(code,reason)=>{log('bridge.twilio_closed',{code,reason:reason.toString().slice(0,120),receivedMedia,sentInput,receivedOutput});if(streamStartedAt)log('bridge.call_timing',{callSid,firstInputMs:firstInputAt?firstInputAt-streamStartedAt:null,firstOutputMs:firstOutputAt?firstOutputAt-streamStartedAt:null,firstPlayedMs:firstPlayedAt?firstPlayedAt-streamStartedAt:null,inputTranscriptDeltas,outputTranscriptDeltas,interruptions,approxResponseGapMs:responseGaps,playback:playback?.summary()});stop()});
+ phone.on('error',error=>{log('bridge.twilio_socket_error',{message:String(error.message||'unknown').slice(0,240)});stop()});phone.on('close',(code,reason)=>{log('bridge.twilio_closed',{code,reason:reason.toString().slice(0,120),receivedMedia,sentInput,receivedOutput});if(streamStartedAt)log('bridge.call_timing',{callSid,openingMode:seededOpening?'seeded':'append',liveConnectedMs:liveConnectedAt?liveConnectedAt-streamStartedAt:null,liveSessionStartedMs:sessionStartedAt?sessionStartedAt-streamStartedAt:null,firstInputMs:firstInputAt?firstInputAt-streamStartedAt:null,firstOutputMs:firstOutputAt?firstOutputAt-streamStartedAt:null,firstPlayedMs:firstPlayedAt?firstPlayedAt-streamStartedAt:null,inputTranscriptDeltas,outputTranscriptDeltas,interruptions,approxResponseGapMs:responseGaps,playback:playback?.summary()});stop()});
  phone.on('message',raw=>{try{
  const event=JSON.parse(raw.toString());
  if(event.event==='start'){
@@ -100,21 +101,21 @@ sockets.on('connection',phone=>{
  sessionReadyTimer=setTimeout(()=>{log('bridge.session_start_timeout',{callSid,receivedMedia,sentInput});phone.close(1011,'Voice session startup timed out');stop()},15000);
  live=new WebSocket('wss://api.openai.com/v1/live/sessions',{headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`},handshakeTimeout:10000});
  live.on('open',()=>{
+ liveConnectedAt=Date.now();
  const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',data.recording!==false,data.callPlan);
  if(!voices.has(session.audio.output.voice))session.audio.output.voice='marin';
  log('bridge.openai_connected',{model:session.model,voice:session.audio.output.voice});
- sendLive({type:'session.start',session});
+ sendLive({type:'session.start',session:seededOpening?withSeededOpening(session):session});
  });
  live.on('message',raw=>{try{const e=JSON.parse(raw.toString());
- if(e.type==='session.started'){
+ if(e.type==='session.started'&&!started){
  started=true;sessionStartedAt=Date.now();clearTimeout(sessionReadyTimer);
- firstOutputTimer=setTimeout(()=>{log('bridge.no_output_audio',{callSid,receivedMedia,sentInput,openingAccepted});phone.close(1011,'No voice audio received');stop()},20000);
+ firstOutputTimer=setTimeout(()=>{log('bridge.no_output_audio',{callSid,receivedMedia,sentInput,openingMode:seededOpening?'seeded':'append',openingAccepted:seededOpening?null:openingAccepted});phone.close(1011,'No voice audio received');stop()},20000);
  log('bridge.live_session_started',{sessionId:e.session?.id});
- const greeting=openingInstructions();
- sendLive({type:'session.instructions.append',event_id:'masscall-opening',delegation_id:null,content:greeting});
+ if(!seededOpening)sendLive({type:'session.instructions.append',event_id:'masscall-opening',delegation_id:null,content:openingInstructions()});
  for(const audio of inputQueue){sendLive({type:'session.input_audio.append',audio});if(!sentInput){sentInput=true;firstInputAt=Date.now();log('bridge.first_input_audio_sent',{queued:true})}}inputQueue=[];
  }
- if(e.type==='session.instructions.appended'&&e.client_event_id==='masscall-opening'){openingAccepted=true;log('bridge.opening_instructions_accepted',{callSid})}
+ if(!seededOpening&&e.type==='session.instructions.appended'&&e.client_event_id==='masscall-opening'){openingAccepted=true;log('bridge.opening_instructions_accepted',{callSid})}
  if(e.type==='session.input_transcript.delta'){
   const endMs=e.end_ms;
   if(typeof e.delta==='string'&&e.delta.trim()&&typeof endMs==='number'&&Number.isFinite(endMs)){
