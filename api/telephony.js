@@ -1,3 +1,4 @@
+import {validateTranscriptRequest} from '../lib/recording-transcript.js';
 import { normalizeIdentity } from '../public/identity.js';
 import {authorize,twilio,readBody,json,requireReadyBridge} from '../lib/telephony.js';
 import {buildCallTwiml} from '../lib/call-context.js';
@@ -26,13 +27,32 @@ export default async function handler(req,res){
  if(req.method==='GET'&&action==='audio'){
  const recording=url.searchParams.get('recording');if(!/^RE[0-9a-f]{32}$/i.test(recording||''))return json(res,400,{error:'Invalid recording ID.'});
  const metadata=await twilio(`Recordings/${recording}.json`);if(metadata.status!=='completed')return json(res,409,{error:'Recording is not ready yet.'});
+ const stereo=url.searchParams.get('channels')==='2';
  const sid=process.env.TWILIO_ACCOUNT_SID;
- const r=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Recordings/${recording}.mp3`,{headers:{Authorization:'Basic '+Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')},signal:AbortSignal.timeout(15000)});
+ const r=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Recordings/${recording}.mp3${stereo?'?RequestedChannels=2':''}`,{headers:{Authorization:'Basic '+Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')},signal:AbortSignal.timeout(15000)});
+ if(stereo&&r.status===400)return json(res,422,{error:'Înregistrarea nu are două piste separate.'});
  if(!r.ok)return json(res,502,{error:'Recording download failed.'});
  res.writeHead(200,{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','Content-Disposition':'inline','X-Content-Type-Options':'nosniff'});res.end(Buffer.from(await r.arrayBuffer()));return;
  }
  if(req.method!=='POST')return json(res,405,{error:'Method not allowed.'});
  const body=await readBody(req);
+ if(action==='recording-transcript'){
+  const input=validateTranscriptRequest(body||{});
+  let bridge;
+  try{
+   bridge=new URL(process.env.VOICE_BRIDGE_URL);
+   if(bridge.protocol!=='wss:'||bridge.pathname!=='/media'||bridge.search||bridge.hash||bridge.username||bridge.password||!process.env.VOICE_BRIDGE_SECRET)throw new Error();
+   bridge.protocol='https:';bridge.pathname='/recording-transcript';
+  }catch{return json(res,503,{error:'Serviciul de transcriere nu este configurat.'})}
+  let response;
+  try{
+   response=await fetch(bridge,{method:'POST',redirect:'error',headers:{Authorization:`Bearer ${process.env.VOICE_BRIDGE_SECRET}`,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(65000)});
+  }catch{return json(res,502,{error:'Serviciul de transcriere nu a răspuns.'})}
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return json(res,response.status,{error:result.error||'Serviciul de transcriere nu este disponibil.'});
+  if(!Array.isArray(result.segments))return json(res,502,{error:'Transcriptul nu este disponibil.'});
+  return json(res,200,{segments:result.segments});
+ }
  if(action==='rename-number'){
  const sid=String(body.sid||''),friendlyName=String(body.friendlyName||'').trim();
  if(!/^PN[0-9a-f]{32}$/i.test(sid))return json(res,400,{error:'Select a valid Twilio number.'});
