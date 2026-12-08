@@ -26,8 +26,10 @@ export default async function handler(req,res){
  if(req.method==='GET'&&action==='audio'){
  const recording=url.searchParams.get('recording');if(!/^RE[0-9a-f]{32}$/i.test(recording||''))return json(res,400,{error:'Invalid recording ID.'});
  const metadata=await twilio(`Recordings/${recording}.json`);if(metadata.status!=='completed')return json(res,409,{error:'Recording is not ready yet.'});
+ const stereo=url.searchParams.get('channels')==='2';
  const sid=process.env.TWILIO_ACCOUNT_SID;
- const r=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Recordings/${recording}.mp3`,{headers:{Authorization:'Basic '+Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')},signal:AbortSignal.timeout(15000)});
+ const r=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Recordings/${recording}.mp3${stereo?'?RequestedChannels=2':''}`,{headers:{Authorization:'Basic '+Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')},signal:AbortSignal.timeout(15000)});
+ if(stereo&&r.status===400)return json(res,422,{error:'Înregistrarea nu are două piste separate.'});
  if(!r.ok)return json(res,502,{error:'Recording download failed.'});
  res.writeHead(200,{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','Content-Disposition':'inline','X-Content-Type-Options':'nosniff'});res.end(Buffer.from(await r.arrayBuffer()));return;
  }

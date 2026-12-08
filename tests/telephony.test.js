@@ -24,3 +24,27 @@ test('individual call status requires authentication and a valid SID',async()=>{
 });
 
 test('hangup cancels pending calls and completes connected calls without changing terminal calls',async()=>{env();const sid='CA'+'8'.repeat(32);try{for(const status of ['queued','ringing','in-progress','completed']){const writes=[];globalThis.fetch=async(url,options)=>{if(options.method==='POST'){writes.push(new URLSearchParams(options.body).get('Status'));return Response.json({sid,status:writes[0]})}return Response.json({sid,status})};const result=await request('hangup',{body:{call:sid}});assert.equal(result.status,200);assert.deepEqual(writes,status==='completed'?[]:[status==='in-progress'?'completed':'canceled'])}}finally{globalThis.fetch=originalFetch}});
+
+test('existing private audio URL stays unchanged and stereo is explicitly opt-in',async()=>{
+ env();const sid='RE'+'a'.repeat(32),calls=[];
+ let responseStatus=200;
+ globalThis.fetch=async (url,options)=>{
+  calls.push({url:String(url),auth:options.headers.Authorization});
+  if(String(url).endsWith('.json'))return Response.json({status:'completed'});
+  return new Response('audio',{status:responseStatus});
+ };
+ const get=async(query,auth=true)=>{
+  const req={url:'/api/telephony?action=audio&recording='+sid+query,method:'GET',headers:{authorization:auth?'Bearer '+token:''}};
+  let result;await handler(req,{writeHead(status,headers){result={status,headers}},end(body){result.body=body}});
+  return result;
+ };
+ try{
+  assert.equal((await get('&channels=2',false)).status,401);assert.equal(calls.length,0);
+  assert.equal((await get('')).status,200);assert.ok(calls.at(-1).url.endsWith('mp3'));
+  const r=await get('&channels=2');
+  assert.equal(r.status,200);assert.equal(r.headers['Cache-Control'],'private, no-store');assert.equal(r.body.toString(),'audio');
+  assert.ok(calls.at(-1).url.endsWith('mp3?RequestedChannels=2'));
+  assert.ok(calls.at(-1).auth.startsWith('Basic '));
+  responseStatus=400;assert.equal((await get('&channels=2')).status,422);
+ }finally{globalThis.fetch=originalFetch}
+});
