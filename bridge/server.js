@@ -17,9 +17,12 @@ async function checkModel(model) {
    headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY},
    signal:AbortSignal.timeout(10000)
   });
-  modelAccess[model]=response.ok?'listed':'unverified';
+  modelAccess[model]=response.ok?'listed':({
+   401:'authentication_failed',403:'permission_denied',404:'not_found',
+   429:'rate_limited'
+  }[response.status] || 'provider_error');
   await response.body?.cancel();
- } catch {modelAccess[model]='unverified'}
+ } catch {modelAccess[model]='network_error'}
 }
 const required=['OPENAI_API_KEY','VOICE_BRIDGE_SECRET','VOICE_BRIDGE_URL','TWILIO_AUTH_TOKEN','TWILIO_ACCOUNT_SID'];
 const missing=required.filter(key=>!process.env[key]?.trim());
