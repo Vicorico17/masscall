@@ -32,6 +32,7 @@ export default {
       return Response.redirect(url,308);
     }
     if (path === '/') url.pathname = '/demo.html';
+    if (path === '/workspace' || path === '/workspace/') url.pathname = '/studio.html';
     if (path === '/dashboard') url.pathname = '/dashboard.html';
     const asset = await env.ASSETS.fetch(new Request(url,request));
     const response = new Response(asset.body,asset);

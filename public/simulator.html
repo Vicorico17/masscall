@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulator de conversații · Masscall</title><link rel="stylesheet" href="/simulator.css"><script type="module" src="/simulator.js"></script></head>
+<body><main>
+<header><a href="/" class="brand">masscall<span>.</span></a><a href="/dashboard">Panou de control ↗</a></header>
+<section class="hero"><small>LABORATOR DE APELURI</small><h1>Repetă conversația.</h1>
+<p>Încearcă cinci situații înainte de primul apel. Simularea este scrisă și nu testează sunetul sau viteza de reacție.</p></section>
+<div class="grid">
+<aside><h2>Scenarii</h2><nav aria-label="Scenarii de test"></nav><p id="progress"></p><progress value="0" max="5" aria-label="Scenarii verificate"></progress>
+<button id="batch">Verifică toate cele 5 scenarii</button>
+<button id="report" disabled>Descarcă rezultatele</button></aside>
+<section class="paper"><div class="row"><small id="source"></small><button id="reset">Reia scenariul</button></div>
+<h2 id="title"></h2><p id="goal"></p>
+<label for="opening">Andreea · începutul apelului</label><textarea rows="3" maxlength="600" id="opening"></textarea>
+<div class="bubble"><small>INTERLOCUTOR</small><p id="cue"></p></div>
+<label for="reply">Răspunsul agentului · editabil</label><textarea rows="3" maxlength="1200" id="reply"></textarea>
+<label><input id="close" type="checkbox"> Agentul încheie apelul</label>
+<button class="primary" id="check">Verifică răspunsul</button>
+<section aria-live="polite" id="result"></section>
+<details><summary>Test cu AI · opțional</summary>
+<p>O solicitare către modelul de text pentru fiecare apăsare. Se pot aplica tarife API. Folosește doar date fictive. Codul rămâne în această pagină până la reîncărcare.</p>
+<label for="objective">Obiectivul testului</label><textarea rows="2" id="objective" maxlength="1000">Confirmă programarea de mâine de la ora 10. Respectă refuzul și nu promite modificări.</textarea>
+<label for="token">Cod de acces</label><input id="token" type="password" autocomplete="off">
+<button id="generate">Generează o replică AI</button><p id="notice" role="status"></p></details>
+</section></div>
+<footer>Verificările locale folosesc reguli simple și pot greși. Revizuiește manual fiecare răspuns. Rezultatele se pierd la reîncărcare.</footer>
+</main></body></html>

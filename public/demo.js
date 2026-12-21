@@ -1,3 +1,4 @@
+import {showInsight} from './insights.js';
 const $=selector=>document.querySelector(selector);
 const message=(text,ok=false)=>{const el=$('#demo-message');el.textContent=text;el.classList.toggle('success',ok)};
 const form=$('#demo-form'),codeForm=$('#code-form');let currentPhone='',statusTimer,widgetId,challengeRequired=false;
@@ -23,23 +24,29 @@ function showExample(){
   setBusy(form,true);
   for(const item of form.children) item.hidden=true;
   $('.card-foot').hidden=true;
-  $('.card-index').textContent='01 / EXEMPLU';
-  $('#demo-badge').textContent='TEXT';
-  $('.lede').textContent='Vezi cum poate Andreea să confirme o programare sau să răspundă când planurile se schimbă.';
-  $('.hero-jump').firstChild.textContent='Încearcă exemplul ';
+  document.body.classList.add('example-mode');
+  $('.card-index').textContent='01 / PROGRAMARE';
+  $('#demo-badge').textContent='DEMO TEXT';
+  $('.lede').textContent='Testează o conversație cu Andreea, apoi pregătește un agent pentru compania ta.';
+  $('.hero-jump').firstChild.textContent='Creează un agent ';
+  $('.hero-jump').href='/workspace';
   $('.demo-card h2').textContent='Cum ai răspunde?';
-  $('.card-intro').textContent='Exemplu cu răspunsuri prestabilite. Fără apel sau SMS.';
+  $('.card-intro').textContent='Alege o replică. Fără cont, număr de telefon sau costuri.';
   const box=document.createElement('div');
   box.className='sample';
   box.innerHTML=`
-    <p>Sunt Andreea, agentul AI al lui Vico. Te sun pentru programarea de mâine, de la ora 10. Poți ajunge?</p>
+    <p class="sample-opening"><strong>Andreea · Agent AI</strong>Sunt Andreea, agentul AI al lui Vico. Te sun pentru programarea de mâine, de la ora 10. Poți ajunge?</p>
     <div role="group" aria-label="Alege un răspuns">
       <button type="button" aria-pressed="false">Da, confirm.</button>
       <button type="button" aria-pressed="false">Aș prefera altă oră.</button>
       <button type="button" aria-pressed="false">Nu mă mai sunați.</button>
     </div>
     <p role="status" aria-live="polite"></p>
-    <a href="/dashboard">Pregătește propriul apel ↗</a>`;
+    <div class="sample-outcome" aria-live="polite"></div>
+    <div class="sample-actions">
+      <a class="example-next" href="/simulator.html">Testează 5 scenarii <span aria-hidden="true">↗</span></a>
+      <a href="/workspace">Creează un agent <span aria-hidden="true">↗</span></a>
+    </div>`;
   const answers=[
     'Mulțumesc pentru confirmare. Ne vedem mâine la ora 10. O zi bună!',
     'Sigur. Ce interval ți s-ar potrivi? Un coleg va verifica disponibilitatea.',
@@ -49,7 +56,8 @@ function showExample(){
   options.forEach((button,index)=>button.addEventListener('click',()=>{
     options.forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
     box.querySelector('[role=status]').textContent='Andreea · '+answers[index];
+    showInsight(box.querySelector('.sample-outcome'),[{role:'caller',text:button.textContent}]);
   }));
   form.append(box);
-  message('Apelurile demonstrative sunt momentan indisponibile.');
+  message('Exemplu cu răspunsuri prestabilite. Nu se inițiază apeluri.',true);
 }

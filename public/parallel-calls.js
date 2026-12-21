@@ -58,7 +58,7 @@ export function bindParallelCalls({ provider, getSetup, getPeople, onCreated }) 
   const render = () => {
     if (disposed || !root.isConnected) return;
     try { const setup = getSetup(); root.querySelector('#parallel-setup').textContent = [setup.from || 'Alege un număr', setup.agent.name, 'Română', setup.objective].filter(Boolean).join(' · '); } catch (error) { root.querySelector('#parallel-setup').textContent = error.message; }
-    form.querySelector('button[type="submit"]').disabled = busy();
+    form.querySelector('button[type="submit"]').disabled = form.dataset.enabled!=='true' || busy();
     for (const input of form.querySelectorAll('input')) input.disabled = busy();
     root.querySelector('#parallel-overlap').textContent = run.observedOverlap ? 'Ambele apeluri au fost observate în desfășurare simultan.' : run.rows.length ? 'Așteptăm ca ambele apeluri să fie conectate simultan.' : '';
     root.querySelector('#parallel-results').innerHTML = run.rows.map((row, index) => `<article class="parallel-call-result">
@@ -89,7 +89,7 @@ export function bindParallelCalls({ provider, getSetup, getPeople, onCreated }) 
   form.addEventListener('input', () => { run.first = form.elements.first.value; run.second = form.elements.second.value; });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (busy() || !form.reportValidity()) return;
+    if (form.dataset.enabled!=='true' || busy() || !form.reportValidity()) return;
     const error = root.querySelector('#parallel-error'); error.textContent = '';
     let requests;
     try { requests = parallelCallRequests(getSetup(), [form.elements.first.value, form.elements.second.value], getPeople()); }

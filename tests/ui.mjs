@@ -156,6 +156,10 @@ try{
  await page.locator('#owner-login button[type=submit]').click();
  await expect(page.locator('#call-readiness')).toContainText('Apelurile sunt dezactivate');
  await expect(page.locator('#real-call button[type=submit]')).toBeDisabled();
+ await expect(page.locator('#campaign-form [type=submit]')).toBeDisabled();
+ await expect(page.locator('#campaign-form [data-access]')).toContainText('dezactivată');
+ await expect(page.locator('.call-metrics')).toContainText('Analizate');
+ await expect(page.locator('#campaign-budget')).toHaveValue('500');
  await page.goto(baseURL+'/demo.html');assert.equal(new URL(page.url()).pathname,'/');await page.locator('#demo-form').waitFor();
  assert.equal(await page.getByRole('heading',{name:'Apeluri AI, în română.'}).count(),1);
  assert.ok(await page.locator('.hero-art img').evaluate(image=>image.complete&&image.naturalWidth>0),'Brand mascot loads');
@@ -167,4 +171,13 @@ try{
  }
  assert.deepEqual(errors,[]);
  console.log('PASS: disabled calling and all three demo paths');
+ await page.goto(baseURL+'/workspace');
+ await page.locator('#try-company').fill('Atelier fictiv');
+ await page.locator('#try-case').selectOption({index:1});
+ await page.locator('#try-form button').click();
+ await page.locator('#try-next').click();
+ await expect(page.locator('#opening')).toHaveValue(/Atelier fictiv/);
+ await expect(page.locator('#title')).toHaveText('Reprogramare');
+ assert.deepEqual(errors,[]);
+ console.log('PASS: onboarding to simulator');
 }finally{await browser.close()}

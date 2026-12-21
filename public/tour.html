@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tur interactiv · Masscall</title>
+<link rel="stylesheet" href="/tour.css">
+<script type="module" src="/tour.js"></script>
+</head>
+<body>
+<header><a href="/" class="brand">masscall<span>.</span></a><a href="/dashboard">Centrul de apeluri ↗</a></header>
+<main>
+ <div class="label">Tur interactiv · Simulare locală</div>
+ <h1>Tu alegi cum decurge apelul.</h1>
+ <p class="lead">Încearcă un dialog scris cu replici prestabilite și contacte fictive. Fără cont, microfon sau apel real.</p>
+ <div class="grid">
+  <aside>
+   <h2>1. Alege un scenariu</h2>
+   <div id="options" role="group" aria-label="Scenarii"></div>
+   <div class="profile"><img src="/brand/masscall-worm.webp" width="72" height="72" alt=""><div><strong>Andreea</strong><small>Agent AI · Română</small></div></div>
+  </aside>
+  <section>
+   <div class="bar"><h2 id="step" tabindex="-1">2. Răspunde în locul clientului</h2><button id="reset">↺ Reia turul</button></div>
+   <div id="dialog" aria-live="polite"></div>
+   <div id="choices" role="group" aria-label="Răspunsul clientului"></div>
+   <div id="result" hidden><div id="summary"></div><button id="retry">Încearcă alt răspuns →</button></div>
+  </section>
+ </div>
+ <footer><strong>Mai departe</strong><a href="/workspace">Creează propriul exemplu ↗</a><a href="/simulator.html">Verifică agentul în simulator ↗</a></footer>
+</main>
+</body></html>

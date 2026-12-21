@@ -24,3 +24,26 @@ body.call-center .live-workspace-layout{display:block}.live-menu-slot .live-work
 
 #call-readiness{padding:12px 16px;border-radius:12px;background:#edf5ff;color:#203e69;font-size:14px;line-height:1.55;margin-bottom:16px;grid-column:1/-1}
 #real-call[data-calls="enabled"] #call-readiness{background:#e7f7ed;color:#145333}
+.call-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;padding:12px 20px}
+.call-metrics>div,[data-insight]:not(:empty){background:#f2effc;color:#352055;border-radius:14px;padding:14px;font-size:13px;overflow-wrap:anywhere}
+.call-metrics strong{display:block;font-size:24px}
+.live-workspace-menu .lab-link{display:block;color:inherit;padding:12px 16px;font-weight:600}
+dialog:has(.access-panel){width:min(490px,calc(100% - 24px));max-height:94dvh;padding:clamp(16px,4vw,30px);border:0;border-radius:22px}
+dialog:has(.access-panel)::backdrop{background:#10091eef;backdrop-filter:blur(8px)}
+.access-mark,.guest-invite>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.access-mark>a{font-size:26px;font-weight:900;letter-spacing:-1.6px;color:var(--ink);text-decoration:none}
+.access-mark>a span{color:var(--violet)}
+.access-mark>span,.guest-tag{font-size:11px;letter-spacing:.13em;font-weight:800}
+.access-panel .modal-title{margin:18px 0 14px}
+.access-panel .modal-title h2{font-size:clamp(22px,6vw,29px);letter-spacing:-.05em}
+.guest-invite{border-radius:16px;background:#25123a;color:white;padding:clamp(16px,4vw,24px)}
+.guest-tag{color:var(--acid)}
+.guest-invite h3{margin:10px 0 6px;font-size:21px;color:white}
+.guest-invite p{margin:0 0 16px;font-size:14px;line-height:1.55;color:#ebdef9}
+.guest-invite a.btn.primary{background:var(--acid);border-color:transparent;color:var(--void);text-decoration:none;border-radius:10px}
+.guest-invite>div a{font-size:13px;color:white;text-decoration:underline;text-underline-offset:4px;padding-top:14px}
+.access-panel :focus-visible{outline:3px solid #aa69ff;outline-offset:3px}
+.access-panel #owner-login{margin-top:22px}
+.access-panel #owner-token,.access-panel .btn{min-height:44px;border-radius:10px}
+.access-panel #live-error:empty{display:none}
+.access-panel #owner-login .btn{margin-top:10px}

@@ -1,5 +1,16 @@
 # Masscall
 
+## Testare fără cont
+
+1. Deschide [turul interactiv](https://masscall-preview.vic-cazacu.workers.dev/tour.html). Alege un contact fictiv și încearcă o confirmare, o reprogramare și un refuz. Verifică rezultatul propus după fiecare răspuns.
+2. În [spațiul de lucru](https://masscall-preview.vic-cazacu.workers.dev/workspace), personalizează prima întrebare. Folosește date fictive. Deschide simulatorul din același tab pentru a prelua prezentarea.
+3. În [simulator](https://masscall-preview.vic-cazacu.workers.dev/simulator.html), modifică replica agentului și verifică toate cele cinci scenarii. Raportul JSON conține criteriile și rezultatele. Testele locale folosesc reguli simple și nu evaluează sunetul.
+4. [Panoul de administrare](https://masscall-preview.vic-cazacu.workers.dev/dashboard) cere un cod pentru date reale. Nu distribui codul testerilor. Previziunea costurilor campaniilor este o estimare. O reîncercare se face doar înaintea apelării, dacă serviciul vocal nu este disponibil.
+
+Pentru testare locală, rulează `npm ci`, apoi `npm start`. În alt terminal rulează `npm test` și `npm run test:preview` cu `PLAYWRIGHT_CHANNEL=chrome`. Setează `MASSCALL_TEST_URL` doar pentru o versiune de test cu demonstrația telefonică și abonamentele dezactivate. Testele folosesc răspunsuri simulate pentru telefonie, plăți și generarea AI.
+
+Înainte de lansare verifică separat un apel autorizat, costul real, livrarea QStash, plata de test și oprirea apelurilor la refuz. Cheia temporară de pe Render QA expiră după 30 de zile. Nu o folosi în producție.
+
 ## Brand direction
 
 The public test-call page and owner dashboard follow `Masscall-Brand-Book.pdf` (October 2026): Void `#0B0711`, Signal Violet `#8B36E8`, Lavender `#DCC8F1`, Acid `#D7FF3F`, and Chalk `#F5F0E8`. The headset worm in `public/brand/masscall-worm.webp` is cropped from the supplied brand-book illustration. Use it at hero size; the text wordmark remains legible at small sizes. DejaVu Sans is preferred with a system sans fallback. The book describes a proposed identity, so final vector marks and commercial rights review are still separate production work.
