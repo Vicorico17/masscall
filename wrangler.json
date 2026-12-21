@@ -1,0 +1,8 @@
+{
+  "name": "masscall-preview",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {"directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none"},
+  "vars": {"ENABLE_LIVE_CALLS":"false","ENABLE_NUMBER_PURCHASES":"false","ENABLE_PUBLIC_DEMO":"false","STUDIO_ENABLED":"false"}
+}
