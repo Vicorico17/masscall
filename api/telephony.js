@@ -8,7 +8,7 @@ export default async function handler(req,res){
  if(!authorize(req))return json(res,401,{error:'Workspace authentication required.'});
  try{
  const url=new URL(req.url,'http://localhost'),action=url.searchParams.get('action');
- if(req.method==='GET'&&action==='engine-config')return json(res,200,{livekitEnabled:process.env.ENABLE_LIVEKIT_TEST_CALLS==='true'&&liveKitCallConfigured()});
+ if(req.method==='GET'&&action==='engine-config')return json(res,200,{callsEnabled:process.env.ENABLE_LIVE_CALLS==="true",livekitEnabled:process.env.ENABLE_LIVEKIT_TEST_CALLS==='true'&&liveKitCallConfigured()});
  if(req.method==='GET'&&action==='numbers')return json(res,200,await twilio('IncomingPhoneNumbers.json?PageSize=100'));
  if(req.method==='GET'&&action==='search'){
  const country=url.searchParams.get('country')||'RO',digits=url.searchParams.get('digits')||'';

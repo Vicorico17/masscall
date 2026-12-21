@@ -1,5 +1,16 @@
 # Masscall
 
+## Testare fără cont
+
+1. Deschide [turul interactiv](https://masscall-preview.vic-cazacu.workers.dev/tour.html). Alege un contact fictiv și încearcă o confirmare, o reprogramare și un refuz. Verifică rezultatul propus după fiecare răspuns.
+2. În [spațiul de lucru](https://masscall-preview.vic-cazacu.workers.dev/workspace), personalizează prima întrebare. Folosește date fictive. Deschide simulatorul din același tab pentru a prelua prezentarea.
+3. În [simulator](https://masscall-preview.vic-cazacu.workers.dev/simulator.html), modifică replica agentului și verifică toate cele cinci scenarii. Raportul JSON conține criteriile și rezultatele. Testele locale folosesc reguli simple și nu evaluează sunetul.
+4. [Panoul de administrare](https://masscall-preview.vic-cazacu.workers.dev/dashboard) cere un cod pentru date reale. Nu distribui codul testerilor. Previziunea costurilor campaniilor este o estimare. O reîncercare se face doar înaintea apelării, dacă serviciul vocal nu este disponibil.
+
+Pentru testare locală, rulează `npm ci`, apoi `npm start`. În alt terminal rulează `npm test` și `npm run test:preview` cu `PLAYWRIGHT_CHANNEL=chrome`. Setează `MASSCALL_TEST_URL` doar pentru o versiune de test cu demonstrația telefonică și abonamentele dezactivate. Testele folosesc răspunsuri simulate pentru telefonie, plăți și generarea AI.
+
+Înainte de lansare verifică separat un apel autorizat, costul real, livrarea QStash, plata de test și oprirea apelurilor la refuz. Cheia temporară de pe Render QA expiră după 30 de zile. Nu o folosi în producție.
+
 ## Brand direction
 
 The public test-call page and owner dashboard follow `Masscall-Brand-Book.pdf` (October 2026): Void `#0B0711`, Signal Violet `#8B36E8`, Lavender `#DCC8F1`, Acid `#D7FF3F`, and Chalk `#F5F0E8`. The headset worm in `public/brand/masscall-worm.webp` is cropped from the supplied brand-book illustration. Use it at hero size; the text wordmark remains legible at small sizes. DejaVu Sans is preferred with a system sans fallback. The book describes a proposed identity, so final vector marks and commercial rights review are still separate production work.
@@ -32,7 +43,7 @@ The `/dashboard` route opens the **live workspace console** directly. It uses au
 1. Create a dedicated Twilio account/subaccount and fund it. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and a random `MASSCALL_ADMIN_TOKEN` of at least 24 characters in Vercel. The server token should be generated outside the browser and shared only with the workspace owner.
 2. Buy a voice-capable number through Twilio Console, or enable `ENABLE_NUMBER_PURCHASES=true` to purchase through the live console. Confirm current rental pricing in Twilio first. Countries with regulatory requirements need approved bundles/addresses; the API accepts BundleSid and AddressSid, while the first UI directs those purchases to Twilio Console.
 3. Deploy `bridge/server.js` on a persistent Node host supporting WebSocket upgrades and HTTPS/WSS. Run `npm run bridge`. Ordinary Vercel functions do not host this long-running audio bridge.
-4. Set `VOICE_BRIDGE_URL` to the exact public `wss://.../media` URL and `VOICE_BRIDGE_SECRET` to the same high-entropy secret on both hosts. Set Twilio account SID/auth token and `OPENAI_API_KEY` on the bridge. Optional `OPENAI_BACKEND_MODEL` defaults to `gpt-6-luna`. Confirm model availability in the OpenAI project. The Vercel settings indicator can only detect environment configuration; it does not verify provider access.
+4. Set `VOICE_BRIDGE_URL` to the exact public `wss://.../media` URL and `VOICE_BRIDGE_SECRET` to the same high-entropy secret on both hosts. Set Twilio account SID/auth token and `OPENAI_API_KEY` on the bridge. Optional `OPENAI_BACKEND_MODEL` defaults to `gpt-6.3-astra`. Confirm model availability in the OpenAI project. The Vercel settings indicator can only detect environment configuration; it does not verify provider access.
 5. Set `ENABLE_LIVE_CALLS=true`. The owner console accepts valid international destinations that your Twilio account is permitted to call. Calls are capped at five minutes and require an owned caller ID, contact permission, and recording consent.
 6. Open `/dashboard` and enter the owner token. The first menu item, **CALL**, guides the first call with a template, a goal, a caller number, and a destination. **MAX SETTINGS** contains the detailed call plan, ending condition, voice, model, and per-call agent instructions. The **Agent** menu saves defaults for a Twilio number.
 7. Place the test call, inspect audio and conversation quality, end it, and refresh the live call list. Open **View recording** once Twilio finishes processing. The player and MP3 download are authenticated; provider credentials are never sent to the browser.
@@ -54,7 +65,7 @@ The direct bridge uses the existing post-start greeting by default. In an isolat
 The call form can send a test call through LiveKit Cloud's Twilio Connector while keeping the existing Twilio number and GPT-Live model. This is a comparison path, not a lower-cost guarantee: OpenAI, Twilio, and LiveKit usage can all be billed. LiveKit's connector is a LiveKit Cloud feature. The same Render bridge service can also run the LiveKit agent worker, so no second Render service is needed.
 
 1. Create a LiveKit Cloud project and an API key/secret. Copy the project's WebSocket URL (`wss://…`).
-2. Add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_AGENT_NAME=masscall-call-agent` to the existing Render service. Also set `ENABLE_LIVEKIT_AGENT=true`. Keep its existing `OPENAI_API_KEY`, `OPENAI_BACKEND_MODEL` (defaults to `gpt-6-luna`), and Twilio credentials. The worker listens internally on port `8081` by default; set `LIVEKIT_WORKER_PORT` only if that conflicts with the host.
+2. Add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_AGENT_NAME=masscall-call-agent` to the existing Render service. Also set `ENABLE_LIVEKIT_AGENT=true`. Keep its existing `OPENAI_API_KEY`, `OPENAI_BACKEND_MODEL` (defaults to `gpt-6.3-astra`), and Twilio credentials. The worker listens internally on port `8081` by default; set `LIVEKIT_WORKER_PORT` only if that conflicts with the host.
 3. Add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_AGENT_NAME=masscall-call-agent` to Vercel Production. Set `ENABLE_LIVEKIT_TEST_CALLS=true` there and redeploy. For a Preview URL, add the same values to Preview and redeploy its preview.
 4. Wait for Render to restart and show `bridge.livekit_agent_registered`. In `/dashboard`, choose **LiveKit comparison** and place a short test to a number you can answer. It uses the same saved person, call plan, and caller ID as the current bridge route. The API waits for the agent dispatch to report running before it asks Twilio to dial; a non-ready worker fails before calling.
 5. Compare the conversation, ending behavior, recordings, and provider usage with the current bridge call. Render logs include `livekit.twilio_participant_joined`, `livekit.gpt_live_session_started`, `livekit.agent_metrics`, and `livekit.call_end_room_delete`.
@@ -132,7 +143,7 @@ Puntea audio închide conexiunea dacă sesiunea vocală nu pornește sau nu prod
 For a real Romanian test, the owner supplies:
 
 - A funded Twilio account/subaccount: Account SID and Auth Token, stored in the hosting environment.
-- An OpenAI API key with access to GPT-Live-1 and the configured backend model, stored on the voice bridge host.
+- An OpenAI API key with access to GPT-Live-1.2 and the configured backend model, stored on the voice bridge host.
 - A purchased Romanian voice number. Local business numbers require company registration details, proof of business address within the number's area, and authorized representative documents. Follow Twilio's current requirements and inventory availability.
 - A destination mobile that Twilio is permitted to call, with calling and recording consent.
 - A persistent HTTPS/WSS host for the included bridge. Workspace and bridge secrets are generated during deployment, not purchased from a provider.

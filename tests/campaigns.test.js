@@ -45,7 +45,11 @@ test('campaign scheduler route requires owner auth and publishes a consented con
   throw new Error('Unexpected URL '+target);
  };
  try{
-  let response=await request('create',{method:'POST',body:campaign()});assert.equal(response.status,201);assert.equal(scheduledBody.campaignId,response.data.campaign.id);assert.equal(scheduledBody.dispatchToken,response.data.campaign.dispatchToken);assert.ok(Number(scheduledAt)>0);assert.equal(response.data.campaign.messageId,'msg_123');
+  const policy={budgetCents:750,reserveCents:150,bridgeRetries:0};
+  let response=await request('create',{method:'POST',body:campaign(policy)});assert.equal(response.status,201);
+  const stored=JSON.parse(store.get('campaign:'+hash(response.data.campaign.id)));
+  for(const [field,value] of Object.entries(policy))assert.equal(stored[field],value);
+  assert.equal(scheduledBody.campaignId,response.data.campaign.id);assert.equal(scheduledBody.dispatchToken,response.data.campaign.dispatchToken);assert.ok(Number(scheduledAt)>0);assert.equal(response.data.campaign.messageId,'msg_123');
   const published=await request('create',{method:'POST',body:campaign({recipients:[person({recordingConsent:false})]})});assert.equal(published.status,400);assert.match(published.data.error,/consent/);
   assert.equal(store.size,1);assert.equal(sets.get('campaign:index').length,1);
   response=await request('create',{auth:false,method:'POST',body:campaign()});assert.equal(response.status,401);
@@ -91,5 +95,39 @@ test('a campaign retries the same contact when the voice bridge is unavailable',
   const result=await runCampaignJob(item.id,item.dispatchToken,new Date(base.getTime()+2*60_000));
   const saved=JSON.parse(store.get('campaign:'+hash(item.id)));
   assert.equal(result.status,'rescheduled');assert.equal(saved.cursor,0);assert.equal(saved.recipients[0].status,'queued');assert.equal(twilioPosts,0);
+  assert.equal(saved.reservedCents,0);
+  assert.equal(saved.recipients[0].bridgeFailures,1);
+  const retry=async current=>{
+   store.delete('campaign:lock:'+hash(item.id));
+   store.delete('campaign:dial-lock:'+hash(item.from));
+   await runCampaignJob(item.id,current.dispatchToken,new Date(current.runAt));
+   return JSON.parse(store.get('campaign:'+hash(item.id)));
+  };
+  const again=await retry(saved);
+  assert.equal(Date.parse(again.runAt)-Date.parse(saved.runAt),120000);
+  const stopped=await retry(again);
+  assert.equal(stopped.status,'needs_review');
+  assert.equal(stopped.reservedCents,0);assert.equal(twilioPosts,0);
+  store.set('campaign:'+hash(item.id),JSON.stringify({...again,reservedCents:again.budgetCents}));
+  assert.equal((await retry(again)).status,'budget_limit');
+  assert.equal(twilioPosts,0);
  }finally{globalThis.fetch=originalFetch}
+});
+test('scheduled jobs never run before the requested second or outside the calling window',()=>{
+ assert.equal(nextCampaignCallingTime(new Date('2026-09-30T07:00:45Z')).toISOString(),'2026-09-30T07:01:00.000Z');
+ assert.equal(nextCampaignCallingTime(new Date('2026-10-02T14:54:01Z')).toISOString(),'2026-10-05T06:00:00.000Z');
+});
+test('campaign allocation limits the number of attempts and rejects invalid settings',()=>{
+ const c=normalizeCampaign(campaign());
+ assert.deepEqual([c.reservedCents,c.budgetCents,c.reserveCents,c.bridgeRetries],[0,500,100,2]);
+ for(const invalid of [{budgetCents:2001},{reserveCents:99},{bridgeRetries:4},{bridgeRetries:1.5},{budgetCents:100,recipients:[person(),person({phone:'+40711111111'})]}])
+  assert.throws(()=>normalizeCampaign(campaign(invalid)),{status:400});
+});
+test('disabling live calls stops existing campaign callbacks',async()=>{
+ env();process.env.ENABLE_LIVE_CALLS='false';
+ try{
+  assert.equal((await request('create',{method:'POST',body:campaign()})).status,403);
+  assert.deepEqual(await runCampaignJob('abc','token'),{status:'disabled'});
+ }
+ finally{env()}
 });

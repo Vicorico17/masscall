@@ -5,7 +5,7 @@ const baseURL=process.env.MASSCALL_TEST_URL||'http://localhost:3000';
 const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
 const page=await browser.newPage({viewport:{width:1280,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
-const sid='CA'+'c'.repeat(32),requests=[];let status='ringing',releaseCall;
+const sid='CA'+'c'.repeat(32),requests=[];let callsEnabled=true;let status='ringing',releaseCall;
 const numbers=[{sid:'PN'+'a'.repeat(32),phone_number:'+40210000104',friendly_name:'Vico'},{sid:'PN'+'b'.repeat(32),phone_number:'+40210000105',friendly_name:'Vico secundar'}];
 try{
  await page.addInitScript(()=>{localStorage.setItem('masscall-v1',JSON.stringify({people:[{id:'ana',name:'Ana',phone:'+40735555123',category:'Existing customers'}],callTemplates:[{id:'saved-test',name:'Șablon salvat',objective:'Confirmă următorul pas.',opening:'Salută persoana.',talkingPoints:'Întreabă când poate discuta.',closing:'Mulțumește.',completionTrigger:'S-a stabilit următorul pas.',branches:[{when:'Persoana este ocupată',then:'Propune să revenim.'}]}]}))});
@@ -14,7 +14,7 @@ try{
   if(action==='numbers'&&route.request().headers().authorization==='Bearer invalid-workspace-token-12345'){await route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Workspace authentication required.'})});return}
   if(action==='numbers')data={incoming_phone_numbers:numbers};
   else if(action==='calls')data={calls:requests.length?[{sid,status,to:requests[0].to,from:numbers[0].phone_number,duration:'10'}]:[]};
-  else if(action==='engine-config')data={livekitEnabled:false};
+  else if(action==='engine-config')data={livekitEnabled:false,callsEnabled};
   else if(url.pathname==='/api/campaigns')data={campaigns:[]};
   else if(action==='call'){requests.push(route.request().postDataJSON());await new Promise(resolve=>{releaseCall=resolve});data={sid,status:'queued'}}
   else if(action==='call-status')data={sid,status,to:'+40735555123'};
@@ -28,6 +28,7 @@ try{
  await page.locator('#owner-token').fill('test-workspace-token-123456789');
  await page.locator('#owner-login button[type=submit]').click();
  await page.locator('#call-template').waitFor();
+ await expect(page.locator('#call-readiness')).toContainText('Apeluri active');
  const brandBox=await page.locator('.sidebar .brand').boundingBox(),menuBox=await page.locator('.live-workspace-menu').boundingBox();
  assert.ok(menuBox.x<brandBox.x+240&&menuBox.y>brandBox.y,'Call menu sits below the Masscall brand in the left sidebar');
  assert.ok(await page.locator('.brand-emblem img').evaluate(image=>image.complete&&image.naturalWidth>0),'Sidebar mascot loads');
@@ -150,8 +151,33 @@ try{
  assert.deepEqual(errors,[]);
  console.log('PASS: Romanian UI, CALL and MAX SETTINGS, template selection, call overrides, status polling, hangup, mobile layout.');
  await page.goto(baseURL+'/studio');assert.equal(new URL(page.url()).pathname,'/dashboard');await page.locator('#owner-token').waitFor();
+ callsEnabled=false;
+ await page.locator('#owner-token').fill('test-workspace-token-123456789');
+ await page.locator('#owner-login button[type=submit]').click();
+ await expect(page.locator('#call-readiness')).toContainText('Apelurile sunt dezactivate');
+ await expect(page.locator('#real-call button[type=submit]')).toBeDisabled();
+ await expect(page.locator('#campaign-form [type=submit]')).toBeDisabled();
+ await expect(page.locator('#campaign-form [data-access]')).toContainText('dezactivată');
+ await expect(page.locator('.call-metrics')).toContainText('Analizate');
+ await expect(page.locator('#campaign-budget')).toHaveValue('500');
  await page.goto(baseURL+'/demo.html');assert.equal(new URL(page.url()).pathname,'/');await page.locator('#demo-form').waitFor();
  assert.equal(await page.getByRole('heading',{name:'Apeluri AI, în română.'}).count(),1);
  assert.ok(await page.locator('.hero-art img').evaluate(image=>image.complete&&image.naturalWidth>0),'Brand mascot loads');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Landing page fits mobile viewport');
+ const sample=page.locator('.sample');
+ for(const [index,answer] of ['confirm','interval','Închei'].entries()){
+  await sample.locator('button').nth(index).click();
+  await expect(sample.getByRole('status')).toContainText(new RegExp(answer,'i'));
+ }
+ assert.deepEqual(errors,[]);
+ console.log('PASS: disabled calling and all three demo paths');
+ await page.goto(baseURL+'/workspace');
+ await page.locator('#try-company').fill('Atelier fictiv');
+ await page.locator('#try-case').selectOption({index:1});
+ await page.locator('#try-form button').click();
+ await page.locator('#try-next').click();
+ await expect(page.locator('#opening')).toHaveValue(/Atelier fictiv/);
+ await expect(page.locator('#title')).toHaveText('Reprogramare');
+ assert.deepEqual(errors,[]);
+ console.log('PASS: onboarding to simulator');
 }finally{await browser.close()}

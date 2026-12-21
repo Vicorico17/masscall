@@ -12,6 +12,7 @@ export default async function handler(req,res){
    const body=await readBody(req);if(!romanianMobile(body.phone)||!/^\+40\d{9}$/.test(String(body.number||'')))return json(res,400,{error:'Invalid Romanian account phone or business number.'});
    const data=await assignNumber(body.phone,body.number);return json(res,200,{number:data.number});
   }
+  if(req.method==='POST'&&req.headers.origin!==process.env.SITE_URL.replace(/\/$/,''))return json(res,403,{error:'Originea cererii nu este validă.'});
   if(req.method==='POST'&&action==='login-start'){
    const body=await readBody(req),phone=String(body.phone||'').trim();if(!romanianMobile(phone))return json(res,400,{error:'Introdu un număr mobil românesc valid.'});
    if(!await challengeTurnstile(body.challenge,req))return json(res,403,{error:'Verificarea de securitate nu a reușit.'});
@@ -24,7 +25,7 @@ export default async function handler(req,res){
    await createSession(res,phone);return json(res,200,{status:'signed-in'});
   }
   const phone=await sessionPhone(req);if(!phone)return json(res,401,{error:'Autentifică-te pentru a continua.'});
-  if(req.method==='GET'&&action==='me'){const {data,active}=await activeAccount(phone);return json(res,200,{phone,active,agent:data.agent,number:data.number||null})}
+  if(req.method==='GET'&&action==='me'){const {data,active,needsPayment}=await activeAccount(phone);return json(res,200,{phone,active,hasCustomer:!!data.customer,needsPayment:!!needsPayment,callsEnabled:process.env.ENABLE_LIVE_CALLS==='true',agent:data.agent,number:data.number||null})}
   if(req.method==='GET'&&action==='history'){
    const ids=await ownCallIds(phone);const calls=await Promise.all(ids.map(async sid=>{const call=await twilio(`Calls/${sid}.json`);return {sid,status:call.status,duration:Number(call.duration||0),date:call.date_created,to:call.to}}));
    return json(res,200,{calls});
@@ -42,7 +43,7 @@ export default async function handler(req,res){
    res.writeHead(200,{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(Buffer.from(await response.arrayBuffer()));return;
   }
   if(req.method!=='POST')return json(res,405,{error:'Method not allowed.'});
-  const origin=req.headers.origin;if(origin&&origin!==process.env.SITE_URL.replace(/\/$/,''))return json(res,403,{error:'Invalid request origin.'});
+
   if(action==='logout'){await clearSession(req,res);return json(res,200,{status:'signed-out'})}
   if(action==='checkout'){const url=await createCheckout(phone);return json(res,200,{url})}
   if(action==='billing-portal'){const url=await createBillingPortal(phone);return json(res,200,{url})}
@@ -59,6 +60,7 @@ export default async function handler(req,res){
    if(!['name','company','goal','introduction'].every(key=>String(identity[key]||'').trim()))return json(res,400,{error:'Completează numele, compania, obiectivul și prezentarea.'});
    data.agent=normalizeIdentity(identity);await saveAccount(phone,data);return json(res,200,{agent:data.agent});
   }
+  if(['test-call','contact-call'].includes(action)&&process.env.ENABLE_LIVE_CALLS!=='true')return json(res,403,{error:'Apelurile sunt dezactivate.'});
   if(action==='test-call'){
    const body=await readBody(req);if(body.consent!==true||body.recordingConsent!==true)return json(res,400,{error:'Confirmă apelul și înregistrarea.'});
    const call=await premiumTestCall(phone,data.agent,data.number);return json(res,201,{sid:call.sid,status:call.status});

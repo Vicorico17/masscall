@@ -6,7 +6,7 @@ import {closingInstructions,createCallEnding} from '../lib/call-ending.js';
 
 const originalFetch=globalThis.fetch;
 function env(){
- Object.assign(process.env,{ENABLE_PUBLIC_DEMO:'true',TWILIO_ACCOUNT_SID:'AC'+'1'.repeat(32),TWILIO_AUTH_TOKEN:'test',TWILIO_VERIFY_SERVICE_SID:'VA'+'2'.repeat(32),DEMO_FROM_NUMBER:'+40210000123',VOICE_BRIDGE_URL:'wss://bridge.example.com/media',VOICE_BRIDGE_SECRET:'bridge-secret',UPSTASH_REDIS_REST_URL:'https://redis.example.com',UPSTASH_REDIS_REST_TOKEN:'redis-test',DEMO_HASH_SECRET:'h'.repeat(32),TURNSTILE_SECRET_KEY:'turnstile-test',TURNSTILE_SITE_KEY:'public-site-test'});
+ Object.assign(process.env,{ENABLE_LIVE_CALLS:'true',ENABLE_PUBLIC_DEMO:'true',TWILIO_ACCOUNT_SID:'AC'+'1'.repeat(32),TWILIO_AUTH_TOKEN:'test',TWILIO_VERIFY_SERVICE_SID:'VA'+'2'.repeat(32),DEMO_FROM_NUMBER:'+40210000123',VOICE_BRIDGE_URL:'wss://bridge.example.com/media',VOICE_BRIDGE_SECRET:'bridge-secret',UPSTASH_REDIS_REST_URL:'https://redis.example.com',UPSTASH_REDIS_REST_TOKEN:'redis-test',DEMO_HASH_SECRET:'h'.repeat(32),TURNSTILE_SECRET_KEY:'turnstile-test',TURNSTILE_SITE_KEY:'public-site-test'});
 }
 async function request(action,body={},method='POST'){
  const req={url:'/api/demo?action='+action,method,headers:{'x-vercel-forwarded-for':'203.0.113.10'},body};let status,payload;
@@ -106,4 +106,10 @@ test('bridge failure does not consume the SMS code or place a call',async()=>{
   const result=await request('call',{phone:'+40712345678',code:'123456',consent:true});
   assert.equal(result.status,503);assert.equal(verificationChecks,0);assert.equal(calls,0);
  }finally{globalThis.fetch=originalFetch}
+});
+
+test('global calling switch also stops public demo verification',async()=>{
+ env();process.env.ENABLE_LIVE_CALLS='false';
+ assert.equal((await request('config',{},'GET')).data.enabled,false);
+ assert.equal((await request('start',{phone:'+40712345678'})).status,503);
 });
