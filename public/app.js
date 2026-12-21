@@ -29,7 +29,7 @@ form.addEventListener('submit', async e => {
   try {
     const response = await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }) });
     const action = await response.json();
-    addActivity(action); input.value = ''; statusText.textContent = action.source === 'gpt-live-1' ? 'GPT-LIVE-1 active' : 'Demo mode';
+    addActivity(action); input.value = ''; statusText.textContent = action.source === 'gpt-live-1.2' ? 'GPT-LIVE-1.2 active' : 'Demo mode';
   } catch { statusText.textContent = 'Offline'; }
   run.disabled = false; run.innerHTML = '<span>Run command</span><span class="arrow">↗</span>';
 });
@@ -41,4 +41,4 @@ function addActivity(action) {
 }
 function escapeHtml(value) { return String(value).replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char])); }
 
-fetch('/api/health').then(r => r.json()).then(data => { if (data.live) statusText.textContent = 'GPT-LIVE-1 active'; }).catch(() => { statusText.textContent = 'Offline'; });
+fetch('/api/health').then(r => r.json()).then(data => { if (data.live) statusText.textContent = 'GPT-LIVE-1.2 active'; }).catch(() => { statusText.textContent = 'Offline'; });

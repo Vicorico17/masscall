@@ -4,11 +4,11 @@ import {buildLiveSessionConfig,openingInstructions,withSeededOpening} from '../l
 import {demoAgent, demoObjective} from '../lib/demo.js';
 
 test('GPT-Live session applies the selected voice, Responses model, reasoning and web search',()=>{
- const session=buildLiveSessionConfig({name:'Andreea',company:'Masscall',voice:'gleam',backendModel:'gpt-6-luna',reasoningEffort:'medium',webSearch:true,backendPrompt:'Research current opening hours.'},'Ioana','Confirm appointment');
- assert.equal(session.model,'gpt-live-1');
+ const session=buildLiveSessionConfig({name:'Andreea',company:'Masscall',voice:'gleam',backendModel:'gpt-6.3-astra',reasoningEffort:'medium',webSearch:true,backendPrompt:'Research current opening hours.'},'Ioana','Confirm appointment');
+ assert.equal(session.model,'gpt-live-1.2');
  assert.equal(session.audio.output.voice,'gleam');
  assert.equal(session.delegation.type,'responses');
- assert.equal(session.delegation.responses.model,'gpt-6-luna');
+ assert.equal(session.delegation.responses.model,'gpt-6.3-astra');
  assert.deepEqual(session.delegation.responses.reasoning,{effort:'medium'});
  assert.deepEqual(session.delegation.responses.tools,[{type:'function',name:'end_call',description:'End this phone call after the objective is complete or the caller clearly asks to stop.',parameters:{type:'object',properties:{reason:{type:'string',enum:['goal_complete','caller_requested_end']}},required:['reason'],additionalProperties:false},strict:true},{type:'web_search'}]);
  assert.match(session.delegation.responses.instructions,/Research current opening hours\./);
@@ -24,7 +24,7 @@ test('GPT-Live session applies the selected voice, Responses model, reasoning an
 
 test('GPT-Live omits optional reasoning and web search unless selected but always provides call control',()=>{
  const session=buildLiveSessionConfig({voice:'marin',webSearch:false});
- assert.equal(session.model,'gpt-live-1');
+ assert.equal(session.model,'gpt-live-1.2');
  assert.equal(session.audio.output.voice,'marin');
  assert.equal('reasoning' in session.delegation.responses,false);
  assert.deepEqual(session.delegation.responses.tools.map(tool=>tool.name),['end_call']);

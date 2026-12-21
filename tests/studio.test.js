@@ -56,7 +56,7 @@ test('billing portal belongs to the signed-in Stripe customer',async()=>{
  globalThis.fetch=async(url,options={})=>{
   const target=String(url);
   if(target.includes('redis.example.com')){const command=JSON.parse(options.body);if(String(command[1]).startsWith('studio:session:'))return Response.json({result:'+40712345678'});if(String(command[1]).startsWith('studio:account:'))return Response.json({result:JSON.stringify({agent:{},customer:'cus_owned',subscription:'sub_owned'})})}
-  if(target.includes('billing_portal/sessions')){portalBody=new URLSearchParams(options.body);return Response.json({url:'https://billing.stripe.com/test'})}
+  if(target.includes('billing_portal/sessions')){assert.equal(options.headers['Stripe-Version'],'2026-12-16.endive');portalBody=new URLSearchParams(options.body);return Response.json({url:'https://billing.stripe.com/test'})}
   throw new Error('Unexpected request '+target);
  };
  try{const response=await request('billing-portal',{},cookie);assert.equal(response.status,200);assert.equal(portalBody.get('customer'),'cus_owned');assert.equal(portalBody.get('return_url'),'https://masscall.example.com/studio')}finally{globalThis.fetch=originalFetch}

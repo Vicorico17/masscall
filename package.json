@@ -2,6 +2,11 @@
   "name": "masscall",
   "version": "0.1.0",
   "private": true,
+  "overrides": {
+    "@livekit/agents": {
+      "@livekit/throws-transformer": "0.1.9"
+    }
+  },
   "type": "module",
   "scripts": {
     "dev": "node server.js",
@@ -12,13 +17,14 @@
     "test:ui": "node tests/ui.mjs"
   },
   "dependencies": {
-    "@livekit/agents": "^1.9.1",
-    "@livekit/agents-plugin-openai": "^1.9.1",
-    "@livekit/protocol": "^1.52.1",
-    "livekit-server-sdk": "^2.19.1",
-    "ws": "^8.21.3"
+    "@livekit/agents": "^1.12.1",
+    "@livekit/agents-plugin-openai": "^1.12.1",
+    "@livekit/protocol": "^1.56.0",
+    "livekit-server-sdk": "^2.21.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0"
+    "@playwright/test": "^1.66.1",
+    "wrangler": "^4.176.1"
   }
 }

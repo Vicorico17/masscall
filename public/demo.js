@@ -13,9 +13,43 @@ async function waitForBridge(){
  }
  throw new Error('Asistentul nu a pornit încă. Încearcă din nou peste un minut; nu am solicitat apelul.');
 }
-async function load(){try{const r=await fetch('/api/demo?action=config');const cfg=await r.json();if(!cfg.enabled){message('Apelurile de test nu sunt disponibile momentan. Încearcă din nou mai târziu.');return}$('#demo-badge').innerHTML='<i></i> DEMO LIVE';$('#caller-id').textContent=cfg.from?'Sunăm de pe '+cfg.from:'';challengeRequired=!!cfg.turnstileSiteKey;if(!challengeRequired){$('#start-button').disabled=false;return}const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.onload=()=>{widgetId=window.turnstile.render('#turnstile',{sitekey:cfg.turnstileSiteKey});$('#start-button').disabled=false};script.onerror=()=>message('Verificarea de securitate nu s-a încărcat. Reîncarcă pagina.');document.head.append(script)}catch{message('Serviciul nu este disponibil momentan.')}}
+async function load(){try{const r=await fetch('/api/demo?action=config',{signal:AbortSignal.timeout(8000)});const cfg=await r.json();if(!cfg.enabled){showExample();return}$('#demo-badge').innerHTML='<i></i> DEMO LIVE';$('#caller-id').textContent=cfg.from?'Sunăm de pe '+cfg.from:'';challengeRequired=!!cfg.turnstileSiteKey;if(!challengeRequired){$('#start-button').disabled=false;return}const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.onload=()=>{widgetId=window.turnstile.render('#turnstile',{sitekey:cfg.turnstileSiteKey});$('#start-button').disabled=false};script.onerror=()=>message('Verificarea de securitate nu s-a încărcat. Reîncarcă pagina.');document.head.append(script)}catch{showExample()}}
 form.addEventListener('submit',async event=>{event.preventDefault();const phone=phoneValue();if(!/^\+407\d{8}$/.test(phone)){message('Introdu un număr mobil românesc: +407xxxxxxxx.');return}if(!$('#consent').checked){message('Confirmă că dorești să primești apelul.');return}const challenge=window.turnstile?.getResponse?.(widgetId);if(challengeRequired&&!challenge){message('Completează verificarea de securitate.');return}setBusy(form,true);message('Trimitem codul de verificare...');try{await waitForBridge();message('Trimitem codul de verificare...');await api('start',{phone,consent:true,challenge});currentPhone=phone;form.hidden=true;codeForm.hidden=false;$('#code').focus();message('Am trimis un cod prin SMS la '+phone+'.',true)}catch(error){message(error.message);window.turnstile?.reset?.(widgetId)}finally{setBusy(form,false)}});
 codeForm.addEventListener('submit',async event=>{event.preventDefault();const code=$('#code').value.trim();setBusy(codeForm,true);message('Verificăm codul și pregătim apelul...');try{await waitForBridge();message('Verificăm codul și pregătim apelul...');const data=await api('call',{phone:currentPhone,code,consent:true});codeForm.hidden=true;$('#call-state').hidden=false;$('#call-title').textContent='Te sunăm acum';$('#call-detail').textContent='Ține telefonul aproape și răspunde la apel.';message('Apelul a fost solicitat.',true);poll(data.token)}catch(error){message(error.message)}finally{setBusy(codeForm,false)}});
 $('#change-number').addEventListener('click',()=>{currentPhone='';codeForm.hidden=true;form.hidden=false;$('#code').value='';window.turnstile?.reset?.(widgetId);message('')});
 function poll(token){clearInterval(statusTimer);let attempts=0;statusTimer=setInterval(async()=>{if(++attempts>35){clearInterval(statusTimer);return}try{const r=await fetch('/api/demo?action=status&token='+encodeURIComponent(token));if(!r.ok)return;const data=await r.json();const labels={queued:'Pregătim apelul',ringing:'Telefonul sună', 'in-progress':'Conversația este în desfășurare',completed:'Apel încheiat',busy:'Linia este ocupată','no-answer':'Nu s-a răspuns',failed:'Apelul nu a reușit',canceled:'Apel anulat'};$('#call-title').textContent=labels[data.status]||'Verificăm apelul';if(['completed','busy','no-answer','failed','canceled'].includes(data.status)){clearInterval(statusTimer);$('#call-detail').textContent=data.status==='completed'?'Mulțumim că ai încercat Masscall.':'Poți reveni mai târziu sau ne poți contacta pentru ajutor.'}}catch{}},4000)}
 load();
+function showExample(){
+  setBusy(form,true);
+  for(const item of form.children) item.hidden=true;
+  $('.card-foot').hidden=true;
+  $('.card-index').textContent='01 / EXEMPLU';
+  $('#demo-badge').textContent='TEXT';
+  $('.lede').textContent='Vezi cum poate Andreea să confirme o programare sau să răspundă când planurile se schimbă.';
+  $('.hero-jump').firstChild.textContent='Încearcă exemplul ';
+  $('.demo-card h2').textContent='Cum ai răspunde?';
+  $('.card-intro').textContent='Exemplu cu răspunsuri prestabilite. Fără apel sau SMS.';
+  const box=document.createElement('div');
+  box.className='sample';
+  box.innerHTML=`
+    <p>Sunt Andreea, agentul AI al lui Vico. Te sun pentru programarea de mâine, de la ora 10. Poți ajunge?</p>
+    <div role="group" aria-label="Alege un răspuns">
+      <button type="button" aria-pressed="false">Da, confirm.</button>
+      <button type="button" aria-pressed="false">Aș prefera altă oră.</button>
+      <button type="button" aria-pressed="false">Nu mă mai sunați.</button>
+    </div>
+    <p role="status" aria-live="polite"></p>
+    <a href="/dashboard">Pregătește propriul apel ↗</a>`;
+  const answers=[
+    'Mulțumesc pentru confirmare. Ne vedem mâine la ora 10. O zi bună!',
+    'Sigur. Ce interval ți s-ar potrivi? Un coleg va verifica disponibilitatea.',
+    'Înțeleg. Îmi pare rău pentru deranj. Închei apelul acum.'
+  ];
+  const options=box.querySelectorAll('button');
+  options.forEach((button,index)=>button.addEventListener('click',()=>{
+    options.forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
+    box.querySelector('[role=status]').textContent='Andreea · '+answers[index];
+  }));
+  form.append(box);
+  message('Apelurile demonstrative sunt momentan indisponibile.');
+}

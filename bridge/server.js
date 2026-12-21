@@ -1,6 +1,6 @@
 import {runRecordingTranscript} from '../lib/recording-transcript.js';
 import { createCallEnding, closingInstructions } from '../lib/call-ending.js';
-import { buildLiveSessionConfig, openingInstructions, withSeededOpening } from '../lib/live-session.js';
+import { LIVE_MODEL, buildLiveSessionConfig, openingInstructions, withSeededOpening } from '../lib/live-session.js';
 import http from 'node:http';
 import {createHmac} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -9,6 +9,18 @@ import {equal,twilio} from '../lib/telephony.js';
 import {verifyStreamSignature} from '../lib/twilio-stream-signature.js';
 import {normalizeRehearsalRequest,rehearsalInstructions,rehearsalInput} from '../lib/rehearsal.js';
 import {VoicePlayback,shouldClearForTranscript} from '../lib/voice-playback.js';
+// Metadata checks never open an audio session or block bridge startup.
+const modelAccess={};
+async function checkModel(model) {
+ try {
+  const response=await fetch('https://api.openai.com/v1/models/'+encodeURIComponent(model),{
+   headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY},
+   signal:AbortSignal.timeout(10000)
+  });
+  modelAccess[model]=response.ok?'listed':'unverified';
+  await response.body?.cancel();
+ } catch {modelAccess[model]='unverified'}
+}
 const required=['OPENAI_API_KEY','VOICE_BRIDGE_SECRET','VOICE_BRIDGE_URL','TWILIO_AUTH_TOKEN','TWILIO_ACCOUNT_SID'];
 const missing=required.filter(key=>!process.env[key]?.trim());
 if(missing.length)throw new Error(`Missing bridge environment variables: ${missing.join(', ')}`);
@@ -27,7 +39,7 @@ async function livekitWorkerReady(){
 }
 const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&pathname==='/health')return reply(res,200,{status:'ok',version:process.env.RENDER_GIT_COMMIT?.slice(0,7)||'local'});
+ if(req.method==='GET'&&pathname==='/health')return reply(res,200,{status:'ok',modelAccess,liveModel:LIVE_MODEL,backendModel:process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',version:process.env.RENDER_GIT_COMMIT?.slice(0,7)||'local'});
  if(req.method==='GET'&&pathname==='/livekit-health'){const ready=await livekitWorkerReady();return reply(res,ready?200:503,{ready,agentName:livekitAgentName()})}
  if(req.method!=='POST'||!['/prompts','/rehearsal','/recording-transcript'].includes(pathname))return reply(res,404,{error:'Not found.'});
  if(!equal(req.headers.authorization,`Bearer ${process.env.VOICE_BRIDGE_SECRET}`))return reply(res,401,{error:'Authentication required.'});
@@ -40,7 +52,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(pathname==='/rehearsal'){
    let rehearsal;try{rehearsal=normalizeRehearsalRequest(body)}catch(error){return reply(res,400,{error:error.message||'Invalid rehearsal request.'})}
-   const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:rehearsal.agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',instructions:rehearsalInstructions(rehearsal),input:rehearsalInput(rehearsal),text:{format:{type:'json_object'}},max_output_tokens:350,store:false}),signal:AbortSignal.timeout(30000)});
+   const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:rehearsal.agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',instructions:rehearsalInstructions(rehearsal),input:rehearsalInput(rehearsal),text:{format:{type:'json_object'}},max_output_tokens:350,store:false}),signal:AbortSignal.timeout(30000)});
    const result=await generated.json().catch(()=>({}));if(!generated.ok){log('bridge.rehearsal_provider_error',{status:generated.status});return reply(res,502,{error:'OpenAI could not run this rehearsal. Check the selected model and API access.'})}
    const output=(result.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text||'').join('');let turn;try{turn=JSON.parse(output)}catch{return reply(res,502,{error:'OpenAI returned an incomplete rehearsal turn. Please try again.'})}
    const message=String(turn.reply||'').trim().slice(0,1500);if(!message||typeof turn.callComplete!=='boolean')return reply(res,502,{error:'OpenAI returned an incomplete rehearsal turn. Please try again.'});
@@ -50,7 +62,7 @@ const server=http.createServer(async(req,res)=>{
   if(!prompt||prompt.length>4000)return reply(res,400,{error:'Enter a prompt of up to 4,000 characters.'});
   const agent=body.agent&&typeof body.agent==='object'?body.agent:{};
   const input=`Create two compatible prompts for a GPT-Live telephone assistant from the following request. Keep the live voice prompt concise and focused on role, speech style, conversation behavior, and when to delegate. Put task procedures, research guidance, and verification rules in the delegated Responses prompt. Do not invent integrations or claim the assistant can take actions unless explicitly described. Return a JSON object with string properties livePrompt and backendPrompt only.\n\nAgent: ${JSON.stringify({name:agent.name,company:agent.company,language:agent.language,goal:agent.goal})}\n\nUser request:\n${prompt}`;
-  const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',instructions:'Generate safe, clear instructions for a phone AI. The voice prompt should fit GPT-Live. The backend prompt is for delegated Responses reasoning and tools. Output valid JSON only.',input,text:{format:{type:'json_object'}},max_output_tokens:1800}),signal:AbortSignal.timeout(55000)});
+  const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',instructions:'Generate safe, clear instructions for a phone AI. The voice prompt should fit GPT-Live. The backend prompt is for delegated Responses reasoning and tools. Output valid JSON only.',input,text:{format:{type:'json_object'}},max_output_tokens:1800}),signal:AbortSignal.timeout(55000)});
   const result=await generated.json().catch(()=>({}));
   if(!generated.ok)return reply(res,502,{error:result.error?.message||'OpenAI could not generate prompts.'});
   const text=(result.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text||'').join('');
@@ -107,7 +119,7 @@ sockets.on('connection',phone=>{
  live=new WebSocket('wss://api.openai.com/v1/live/sessions',{headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`},handshakeTimeout:10000});
  live.on('open',()=>{
  liveConnectedAt=Date.now();
- const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',data.recording!==false,data.callPlan);
+ const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',data.recording!==false,data.callPlan);
  if(!voices.has(session.audio.output.voice))session.audio.output.voice='marin';
  log('bridge.openai_connected',{model:session.model,voice:session.audio.output.voice});
  sendLive({type:'session.start',session:seededOpening?withSeededOpening(session):session});
@@ -157,6 +169,7 @@ sockets.on('connection',phone=>{
 });
 server.listen(Number(process.env.PORT||process.env.BRIDGE_PORT||3001),'0.0.0.0',()=>{
  console.log('Voice bridge is listening');
+ for(const model of [LIVE_MODEL,process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra'])void checkModel(model);
  if(process.env.ENABLE_LIVEKIT_AGENT!=='true')return;
  void (async()=>{
   try{

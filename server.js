@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import prompts from './api/prompts.js';
 import config from './api/config.js';
 import telephony from './api/telephony.js';
 import demo from './api/demo.js';
@@ -11,6 +12,7 @@ import campaigns from './api/campaigns.js';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
+ if(url.pathname==='/api/prompts')return prompts(req,res);
  if(url.pathname==='/api/config')return config(req,res);
  if(url.pathname==='/api/telephony')return telephony(req,res);
  if(url.pathname==='/api/demo')return demo(req,res);
