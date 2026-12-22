@@ -53,11 +53,11 @@ test('LiveKit TwiML accepts only secure stream URLs and escapes connector query 
   assert.throws(() => liveKitTwiml('https://connector.example.test/twilio'), /invalid Twilio stream URL/i);
 });
 
-test('LiveKit call dispatches the named agent before connecting and creates a recorded Twilio call', async () => {
+test('LiveKit call dispatches the named agent before connecting and creates an unrecorded mock Twilio call', async () => {
   const fake = fakeApi();
   let twilioValues;
   const result = await createLiveKitTwilioCall({
-    to: '+40735577052', from: '+40700000000', contact: 'Ana Pop', objective: 'Confirm the appointment.',
+    to: '+12025550182', from: '+12025550181', contact: 'Contact test', objective: 'Confirm the appointment.',
     agent: { name: 'Andreea', company: 'Masscall', language: 'Romanian' },
     callPlan: { category: 'Customers', completionTrigger: 'The time is confirmed.' }
   }, {
@@ -67,19 +67,20 @@ test('LiveKit call dispatches the named agent before connecting and creates a re
   });
 
   assert.match(result.sid, /^CA[a-f0-9]{32}$/i);
-  assert.equal(fake.metadata.contact, 'Ana Pop');
+  assert.equal(fake.metadata.recording,false);
+  assert.equal(fake.metadata.contact, 'Contact test');
   assert.equal(fake.metadata.objective, 'Confirm the appointment.');
   assert.deepEqual(fake.events, ['room:create', 'agent:dispatch', 'connector:connect', 'twilio:dial']);
-  assert.equal(twilioValues.To, '+40735577052');
-  assert.equal(twilioValues.Record, 'true');
-  assert.equal(twilioValues.RecordingTrack, 'both');
+  assert.equal(twilioValues.To, '+12025550182');
+  assert.equal(twilioValues.Record, 'false');
+  assert.equal(twilioValues.RecordingTrack, undefined);
   assert.match(twilioValues.Twiml, /<Connect><Stream/);
   assert.match(twilioValues.Twiml, /<Hangup\/>/);
 });
 
 test('LiveKit does not dial when its dispatched agent is not running and cleans up the room', async () => {
   const fake = fakeApi({ status: JobStatus.JS_PENDING });
-  await assert.rejects(() => createLiveKitTwilioCall({ to: '+40735577052', from: '+40700000000', objective: 'Test', agent: {} }, {
+  await assert.rejects(() => createLiveKitTwilioCall({ to: '+12025550182', from: '+12025550181', objective: 'Test', agent: {} }, {
     env, livekit: fake.api, dispatchTimeoutMs: 10, wait: async () => {}, createTwilioCall: async () => assert.fail('must not dial')
   }), { status: 503, message: /agent did not become ready/i });
   assert.deepEqual(fake.events, ['room:create', 'agent:dispatch', 'agent:delete', 'room:delete']);
@@ -87,7 +88,7 @@ test('LiveKit does not dial when its dispatched agent is not running and cleans 
 
 test('LiveKit cleans up its dispatch and room if Twilio rejects the call', async () => {
   const fake = fakeApi();
-  await assert.rejects(() => createLiveKitTwilioCall({ to: '+40735577052', from: '+40700000000', objective: 'Test', agent: {} }, {
+  await assert.rejects(() => createLiveKitTwilioCall({ to: '+12025550182', from: '+12025550181', objective: 'Test', agent: {} }, {
     env, livekit: fake.api, createTwilioCall: async () => { throw new Error('Twilio unavailable'); }
   }), /Twilio unavailable/);
   assert.deepEqual(fake.events, ['room:create', 'agent:dispatch', 'connector:connect', 'agent:delete', 'room:delete']);

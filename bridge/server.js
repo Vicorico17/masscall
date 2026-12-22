@@ -1,6 +1,8 @@
+import {createWithdrawalJournal} from '../lib/withdrawal-journal.js';
+import {journalNamespace,suppressionReady,suppressByKey,streamSuppressed} from '../lib/permission.js';
 import {runRecordingTranscript} from '../lib/recording-transcript.js';
-import { createCallEnding, closingInstructions } from '../lib/call-ending.js';
-import { buildLiveSessionConfig, openingInstructions, withSeededOpening } from '../lib/live-session.js';
+import { createWithdrawal, stopDetector, createCallEnding, closingInstructions } from '../lib/call-ending.js';
+import { LIVE_MODEL, buildLiveSessionConfig, openingInstructions, withSeededOpening } from '../lib/live-session.js';
 import http from 'node:http';
 import {createHmac} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -9,6 +11,32 @@ import {equal,twilio} from '../lib/telephony.js';
 import {verifyStreamSignature} from '../lib/twilio-stream-signature.js';
 import {normalizeRehearsalRequest,rehearsalInstructions,rehearsalInput} from '../lib/rehearsal.js';
 import {VoicePlayback,shouldClearForTranscript} from '../lib/voice-playback.js';
+// Metadata checks never open an audio session or block bridge startup.
+import {createHealthProbe} from '../lib/bridge-health.js';
+let namespace;
+try{namespace=journalNamespace()}catch{/* Keep readiness closed on missing configuration. */}
+const withdrawals=createWithdrawalJournal({
+ directory:process.env.MASSCALL_WITHDRAWAL_DIR,namespace,
+ async write(ref){
+  await suppressByKey(ref);
+  if(!await suppressionReady())throw Error('Reconciliation pending');
+ }
+});
+const healthProbe=createHealthProbe(LIVE_MODEL,process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',checkModel);
+async function checkModel(model) {
+ try {
+  const response=await fetch('https://api.openai.com/v1/models/'+encodeURIComponent(model),{
+   headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY},
+   signal:AbortSignal.timeout(10000)
+  });
+  const result=response.ok?'listed':({
+   401:'authentication_failed',403:'permission_denied',404:'not_found',
+   429:'rate_limited'
+  }[response.status] || 'provider_error');
+  await response.body?.cancel();
+  return result;
+ } catch {return 'network_error'}
+}
 const required=['OPENAI_API_KEY','VOICE_BRIDGE_SECRET','VOICE_BRIDGE_URL','TWILIO_AUTH_TOKEN','TWILIO_ACCOUNT_SID'];
 const missing=required.filter(key=>!process.env[key]?.trim());
 if(missing.length)throw new Error(`Missing bridge environment variables: ${missing.join(', ')}`);
@@ -27,7 +55,13 @@ async function livekitWorkerReady(){
 }
 const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
- if(req.method==='GET'&&pathname==='/health')return reply(res,200,{status:'ok',version:process.env.RENDER_GIT_COMMIT?.slice(0,7)||'local'});
+ if(req.method==='GET'&&pathname==='/live')return reply(res,200,{status:'alive'});
+ if(req.method==='GET'&&pathname==='/health'){
+  if(withdrawals.pending()||!await suppressionReady().catch(()=>false))return reply(res,503,{status:'unavailable'});
+  const health=await healthProbe();
+  if(withdrawals.pending())return reply(res,503,{status:'unavailable'});
+  return reply(res,health.status==='ok'?200:503,{...health,withdrawalProtocol:3,namespace,version:process.env.RENDER_GIT_COMMIT?.slice(0,7)||'local'});
+ }
  if(req.method==='GET'&&pathname==='/livekit-health'){const ready=await livekitWorkerReady();return reply(res,ready?200:503,{ready,agentName:livekitAgentName()})}
  if(req.method!=='POST'||!['/prompts','/rehearsal','/recording-transcript'].includes(pathname))return reply(res,404,{error:'Not found.'});
  if(!equal(req.headers.authorization,`Bearer ${process.env.VOICE_BRIDGE_SECRET}`))return reply(res,401,{error:'Authentication required.'});
@@ -40,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(pathname==='/rehearsal'){
    let rehearsal;try{rehearsal=normalizeRehearsalRequest(body)}catch(error){return reply(res,400,{error:error.message||'Invalid rehearsal request.'})}
-   const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:rehearsal.agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',instructions:rehearsalInstructions(rehearsal),input:rehearsalInput(rehearsal),text:{format:{type:'json_object'}},max_output_tokens:350,store:false}),signal:AbortSignal.timeout(30000)});
+   const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:rehearsal.agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',instructions:rehearsalInstructions(rehearsal),input:rehearsalInput(rehearsal),text:{format:{type:'json_object'}},max_output_tokens:350,store:false}),signal:AbortSignal.timeout(30000)});
    const result=await generated.json().catch(()=>({}));if(!generated.ok){log('bridge.rehearsal_provider_error',{status:generated.status});return reply(res,502,{error:'OpenAI could not run this rehearsal. Check the selected model and API access.'})}
    const output=(result.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text||'').join('');let turn;try{turn=JSON.parse(output)}catch{return reply(res,502,{error:'OpenAI returned an incomplete rehearsal turn. Please try again.'})}
    const message=String(turn.reply||'').trim().slice(0,1500);if(!message||typeof turn.callComplete!=='boolean')return reply(res,502,{error:'OpenAI returned an incomplete rehearsal turn. Please try again.'});
@@ -50,7 +84,7 @@ const server=http.createServer(async(req,res)=>{
   if(!prompt||prompt.length>4000)return reply(res,400,{error:'Enter a prompt of up to 4,000 characters.'});
   const agent=body.agent&&typeof body.agent==='object'?body.agent:{};
   const input=`Create two compatible prompts for a GPT-Live telephone assistant from the following request. Keep the live voice prompt concise and focused on role, speech style, conversation behavior, and when to delegate. Put task procedures, research guidance, and verification rules in the delegated Responses prompt. Do not invent integrations or claim the assistant can take actions unless explicitly described. Return a JSON object with string properties livePrompt and backendPrompt only.\n\nAgent: ${JSON.stringify({name:agent.name,company:agent.company,language:agent.language,goal:agent.goal})}\n\nUser request:\n${prompt}`;
-  const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',instructions:'Generate safe, clear instructions for a phone AI. The voice prompt should fit GPT-Live. The backend prompt is for delegated Responses reasoning and tools. Output valid JSON only.',input,text:{format:{type:'json_object'}},max_output_tokens:1800}),signal:AbortSignal.timeout(55000)});
+  const generated=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:agent.backendModel||process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',instructions:'Generate safe, clear instructions for a phone AI. The voice prompt should fit GPT-Live. The backend prompt is for delegated Responses reasoning and tools. Output valid JSON only.',input,text:{format:{type:'json_object'}},max_output_tokens:1800}),signal:AbortSignal.timeout(55000)});
   const result=await generated.json().catch(()=>({}));
   if(!generated.ok)return reply(res,502,{error:result.error?.message||'OpenAI could not generate prompts.'});
   const text=(result.output||[]).flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text||'').join('');
@@ -72,14 +106,15 @@ const used=new Map();
 const seededOpening=process.env.MASSCALL_STARTUP_GREETING==='seeded';
 const voices=new Set(['marin','cedar','quartz','ripple','vesper','willow','stone','gleam']);
 sockets.on('connection',phone=>{
- let live,started=false,streamSid,callSid,stopping=false,closeTimeout,paceTimer,playback,inputQueue=[],receivedMedia=false,sentInput=false,receivedOutput=false,sessionReadyTimer,firstOutputTimer,openingAccepted=false,streamStartedAt,liveConnectedAt,sessionStartedAt,firstInputAt,firstOutputAt,firstPlayedAt,lastClearAt=0,lastCallerTranscriptEndMs=-1,pendingCallerEndMs=-1;const responseGaps=[];let inputTranscriptDeltas=0,outputTranscriptDeltas=0,interruptions=0;
+ let withdrawal,live,admitted=false,started=false,streamSid,callSid,stopping=false,closeTimeout,paceTimer,playback,inputQueue=[],receivedMedia=false,sentInput=false,receivedOutput=false,sessionReadyTimer,firstOutputTimer,openingAccepted=false,streamStartedAt,liveConnectedAt,sessionStartedAt,firstInputAt,firstOutputAt,firstPlayedAt,lastClearAt=0,lastCallerTranscriptEndMs=-1,pendingCallerEndMs=-1;const responseGaps=[];let inputTranscriptDeltas=0,outputTranscriptDeltas=0,interruptions=0;
  log('bridge.twilio_connected');
  const sendPhone=e=>{if(phone.readyState===WebSocket.OPEN)phone.send(JSON.stringify(e))};
  const sendLive=e=>{if(live?.readyState===WebSocket.OPEN)live.send(JSON.stringify(e))};
  const startupTimeout=setTimeout(()=>phone.close(1008,'No valid start received'),10000);
  const stop=()=>{if(stopping)return;stopping=true;clearTimeout(startupTimeout);clearTimeout(sessionReadyTimer);clearTimeout(firstOutputTimer);ending.dispose();clearInterval(paceTimer);if(started){sendLive({type:'session.close'});closeTimeout=setTimeout(()=>live?.terminate(),15000)}else live?.terminate()};
- const endTwilioCall=async reason=>{if(stopping)return;stopping=true;clearTimeout(startupTimeout);clearTimeout(sessionReadyTimer);clearTimeout(firstOutputTimer);ending.dispose();clearInterval(paceTimer);try{if(!/^CA[\da-f]{32}$/i.test(callSid||''))throw new Error('Invalid Twilio call SID');await twilio(`Calls/${callSid}.json`,'POST',{Status:'completed'});log('bridge.call_ended',{reason,callSid})}catch(error){log('bridge.call_end_failed',{reason,callSid,status:error.status||0,message:String(error.message||'unknown').slice(0,200)});sendLive({type:'session.close'});closeTimeout=setTimeout(()=>live?.terminate(),5000);phone.close(1011,'Unable to end call');return}sendLive({type:'session.close'});closeTimeout=setTimeout(()=>live?.terminate(),5000);phone.close()};
+ const endTwilioCall=async reason=>{if(stopping)return;stopping=true;clearTimeout(startupTimeout);clearTimeout(sessionReadyTimer);clearTimeout(firstOutputTimer);ending.dispose();clearInterval(paceTimer);try{if(!/^CA[\da-f]{32}$/i.test(callSid||''))throw new Error('Invalid Twilio call SID');await twilio(`Calls/${callSid}.json`,'POST',{Status:'completed'});log('bridge.call_ended',{reason})}catch(error){log('bridge.call_end_failed',{reason,status:error.status||0});sendLive({type:'session.close'});closeTimeout=setTimeout(()=>live?.terminate(),5000);phone.close(1011,'Unable to end call');return}sendLive({type:'session.close'});closeTimeout=setTimeout(()=>live?.terminate(),5000);phone.close()};
  const ending=createCallEnding({finish:endTwilioCall,isPlaybackEmpty:()=>!playback?.pendingMs&&!playback?.queuedMs});
+ const shouldStop=stopDetector();
  const answeredTools=new Set();
  const requestCallEnd=(callId,reason)=>{
   if(stopping||answeredTools.has(callId))return;
@@ -90,8 +125,8 @@ sockets.on('connection',phone=>{
   sendLive({type:'response.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify({status:valid?'ending':'invalid_arguments',instruction})}});
   sendLive({type:'response.create'});
  };
- phone.on('error',error=>{log('bridge.twilio_socket_error',{message:String(error.message||'unknown').slice(0,240)});stop()});phone.on('close',(code,reason)=>{log('bridge.twilio_closed',{code,reason:reason.toString().slice(0,120),receivedMedia,sentInput,receivedOutput});if(streamStartedAt)log('bridge.call_timing',{callSid,openingMode:seededOpening?'seeded':'append',liveConnectedMs:liveConnectedAt?liveConnectedAt-streamStartedAt:null,liveSessionStartedMs:sessionStartedAt?sessionStartedAt-streamStartedAt:null,firstInputMs:firstInputAt?firstInputAt-streamStartedAt:null,firstOutputMs:firstOutputAt?firstOutputAt-streamStartedAt:null,firstPlayedMs:firstPlayedAt?firstPlayedAt-streamStartedAt:null,inputTranscriptDeltas,outputTranscriptDeltas,interruptions,approxResponseGapMs:responseGaps,playback:playback?.summary()});stop()});
- phone.on('message',raw=>{try{
+ phone.on('error',error=>{log('bridge.twilio_socket_error',{message:String(error.message||'unknown').slice(0,240)});stop()});phone.on('close',(code,reason)=>{log('bridge.twilio_closed',{code,reason:reason.toString().slice(0,120),receivedMedia,sentInput,receivedOutput});if(streamStartedAt)log('bridge.call_timing',{openingMode:seededOpening?'seeded':'append',liveConnectedMs:liveConnectedAt?liveConnectedAt-streamStartedAt:null,liveSessionStartedMs:sessionStartedAt?sessionStartedAt-streamStartedAt:null,firstInputMs:firstInputAt?firstInputAt-streamStartedAt:null,firstOutputMs:firstOutputAt?firstOutputAt-streamStartedAt:null,firstPlayedMs:firstPlayedAt?firstPlayedAt-streamStartedAt:null,inputTranscriptDeltas,outputTranscriptDeltas,interruptions,approxResponseGapMs:responseGaps,playback:playback?.summary()});stop()});
+ phone.on('message',async raw=>{try{
  const event=JSON.parse(raw.toString());
  if(event.event==='start'){
  if(live||streamSid)throw new Error('Duplicate start');
@@ -101,27 +136,55 @@ sockets.on('connection',phone=>{
  if(!equal(p.signature,expected))throw new Error('Invalid context signature');
  const data=JSON.parse(Buffer.from(context,'base64url').toString());
  for(const [k,expiration] of used)if(expiration<Date.now())used.delete(k);
- if(data.expires<Date.now()||used.has(p.signature))throw new Error('Expired or reused call context');used.set(p.signature,data.expires);
+ if(!namespace||data.namespace!==namespace)throw Error('Wrong withdrawal namespace');
+ if(data.recording!==false)throw new Error('Unsupported recording context');
+ if(!Number.isFinite(data.expires)||data.expires<Date.now()||used.has(p.signature))throw new Error('Expired or reused call context');used.set(p.signature,data.expires);
  streamSid=event.start.streamSid;callSid=event.start.callSid;streamStartedAt=Date.now();playback=new VoicePlayback(sendPhone,streamSid);clearTimeout(startupTimeout);log('bridge.twilio_stream_started',{callSid});
+ withdrawal=createWithdrawal({
+  ref:data.suppressionRef,write:withdrawals.save,report:event=>log(event),
+  halt:()=>{try{playback?.clear()}finally{void endTwilioCall('caller_requested_end')}}
+ });
+ // Recheck withdrawals that occurred while the provider queued the call.
+ let blocked=true;
+ try{blocked=await streamSuppressed(data)||withdrawals.pending()}
+ catch{log('bridge.withdrawal_lookup_failed')}
+ if(stopping)return;
+ if(blocked||data.expires<=Date.now()){void endTwilioCall('suppressed');return}
  sessionReadyTimer=setTimeout(()=>{log('bridge.session_start_timeout',{callSid,receivedMedia,sentInput});phone.close(1011,'Voice session startup timed out');stop()},15000);
  live=new WebSocket('wss://api.openai.com/v1/live/sessions',{headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`},handshakeTimeout:10000});
- live.on('open',()=>{
+ live.on('open',async()=>{
+ if(stopping){live.terminate();return}
+ // A withdrawal may have arrived during the upstream handshake.
+ let denied=true;
+ try{denied=await streamSuppressed(data)||withdrawals.pending()}catch{log('bridge.withdrawal_lookup_failed')}
+ if(stopping||live.readyState!==WebSocket.OPEN||phone.readyState!==WebSocket.OPEN)return;
+ if(denied||data.expires<=Date.now()){void endTwilioCall('suppressed');return}
+ try{
  liveConnectedAt=Date.now();
- const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,process.env.OPENAI_BACKEND_MODEL||'gpt-6-luna',data.recording!==false,data.callPlan);
+ const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,process.env.OPENAI_BACKEND_MODEL||'gpt-6.3-astra',data.recording!==false,data.callPlan,data.disclosed===true);
  if(!voices.has(session.audio.output.voice))session.audio.output.voice='marin';
  log('bridge.openai_connected',{model:session.model,voice:session.audio.output.voice});
- sendLive({type:'session.start',session:seededOpening?withSeededOpening(session):session});
+ admitted=true;
+ sendLive({type:'session.start',session:seededOpening?withSeededOpening(session,data.disclosed):session});
+ }catch{void endTwilioCall('session_start_failed')}
  });
- live.on('message',raw=>{try{const e=JSON.parse(raw.toString());
+ live.on('message',raw=>{try{if(!admitted)return;const e=JSON.parse(raw.toString());
+ if(e.type==='session.input_transcript.delta'&&withdrawal.speech(e.delta))return;
+ if(stopping&&e.type!=='session.closed')return;
  if(e.type==='session.started'&&!started){
  started=true;sessionStartedAt=Date.now();clearTimeout(sessionReadyTimer);
  firstOutputTimer=setTimeout(()=>{log('bridge.no_output_audio',{callSid,receivedMedia,sentInput,openingMode:seededOpening?'seeded':'append',openingAccepted:seededOpening?null:openingAccepted});phone.close(1011,'No voice audio received');stop()},20000);
  log('bridge.live_session_started',{sessionId:e.session?.id});
- if(!seededOpening)sendLive({type:'session.instructions.append',event_id:'masscall-opening',delegation_id:null,content:openingInstructions()});
+ if(!seededOpening)sendLive({type:'session.instructions.append',event_id:'masscall-opening',delegation_id:null,content:openingInstructions(data.disclosed)});
  for(const audio of inputQueue){sendLive({type:'session.input_audio.append',audio});if(!sentInput){sentInput=true;firstInputAt=Date.now();log('bridge.first_input_audio_sent',{queued:true})}}inputQueue=[];
  }
  if(!seededOpening&&e.type==='session.instructions.appended'&&e.client_event_id==='masscall-opening'){openingAccepted=true;log('bridge.opening_instructions_accepted',{callSid})}
  if(e.type==='session.input_transcript.delta'){
+  if(!stopping && typeof e.delta==='string' && shouldStop(e.delta)){
+   playback.clear();
+   void endTwilioCall('caller_requested_end');
+   return;
+  }
   const endMs=e.end_ms;
   if(typeof e.delta==='string'&&e.delta.trim()&&typeof endMs==='number'&&Number.isFinite(endMs)){
    inputTranscriptDeltas++;lastCallerTranscriptEndMs=Math.max(lastCallerTranscriptEndMs,endMs);pendingCallerEndMs=lastCallerTranscriptEndMs;
@@ -150,13 +213,15 @@ sockets.on('connection',phone=>{
  // GPT-Live handles its own speech generation; recent caller transcripts only
  // clear audio that is still waiting in this bridge or in Twilio's playback queue.
  paceTimer=setInterval(()=>{if(started&&!stopping)playback.tick()},20);
- }else if(event.event==='media'&&event.media?.payload){if(!receivedMedia){receivedMedia=true;log('bridge.first_twilio_audio_received')}if(started&&!stopping){sendLive({type:'session.input_audio.append',audio:event.media.payload});if(!sentInput){sentInput=true;firstInputAt=Date.now();log('bridge.first_input_audio_sent',{queued:false})}}else if(inputQueue.length<100)inputQueue.push(event.media.payload)}
+ }else if(event.event==='dtmf'&&streamSid&&event.streamSid===streamSid){void withdrawal.digit(event.dtmf?.digit)}
+ else if(event.event==='media'&&event.media?.payload){if(!receivedMedia){receivedMedia=true;log('bridge.first_twilio_audio_received')}if(started&&!stopping){sendLive({type:'session.input_audio.append',audio:event.media.payload});if(!sentInput){sentInput=true;firstInputAt=Date.now();log('bridge.first_input_audio_sent',{queued:false})}}else if(inputQueue.length<100)inputQueue.push(event.media.payload)}
  else if(event.event==='mark'){if(playback?.acknowledge(event.mark?.name)&&!firstPlayedAt)firstPlayedAt=Date.now();ending.playbackChanged()}
  else if(event.event==='stop'){stop();phone.close()}
  }catch(error){log('bridge.twilio_message_rejected',{message:String(error.message||'unknown').slice(0,200)});phone.close(1008,'Invalid stream');stop()}});
 });
 server.listen(Number(process.env.PORT||process.env.BRIDGE_PORT||3001),'0.0.0.0',()=>{
  console.log('Voice bridge is listening');
+ void healthProbe();
  if(process.env.ENABLE_LIVEKIT_AGENT!=='true')return;
  void (async()=>{
   try{

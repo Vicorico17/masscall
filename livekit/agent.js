@@ -11,7 +11,7 @@ const log = (event, details = {}) => console.log(JSON.stringify({ event, ...deta
 export default defineAgent({
   entry: async (ctx) => {
     const call = parseLiveKitCallContext(ctx.job.metadata);
-    const sessionConfig = buildLiveSessionConfig(call.agent, call.contact, call.objective, 'gpt-6-luna', call.recording, call.callPlan);
+    const sessionConfig = buildLiveSessionConfig(call.agent, call.contact, call.objective, 'gpt-6.3-astra', call.recording, call.callPlan);
     const modelOptions = {
       model: sessionConfig.model,
       voice: sessionConfig.audio.output.voice,

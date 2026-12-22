@@ -1,4 +1,4 @@
-import {callStatusLabels} from './call-flow.js';
+import {callStatusLabels,resetConsentOnEdit} from './call-flow.js';
 const terminal = new Set(['completed', 'canceled', 'busy', 'failed', 'no-answer', 'rejected']);
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,7 +12,7 @@ export function parallelCallRequests(setup, numbers, people = []) {
   return destinations.map(to => {
     const person = people.find(item => normalizePhone(item.phone) === to);
     return {
-      ...structuredClone(setup), to, contact: person?.name || '', consent: true, recordingConsent: true,
+      ...structuredClone(setup), to, contact: person?.name || '', consent: true, recordingConsent: false,
       // Never copy the person selected for a different single call into both calls.
       callPlan: {...structuredClone(setup.callPlan), category: person?.category || '', company: person?.company || '', role: person?.role || '', personNotes: person?.notes || ''}
     };
@@ -31,14 +31,14 @@ export function parallelCallsMarkup() {
         <div class="field"><label for="parallel-first">Primul număr de telefon</label><input id="parallel-first" name="first" type="tel" required maxlength="24" placeholder="+407xxxxxxxx" autocomplete="off"></div>
         <div class="field"><label for="parallel-second">Al doilea număr de telefon</label><input id="parallel-second" name="second" type="tel" required maxlength="24" placeholder="+407xxxxxxxx" autocomplete="off"></div>
       </div>
-      <label class="check-label"><input type="checkbox" name="permission" required>Am acordul pentru a apela și înregistra ambele persoane.</label>
-      <p class="hint">Două apeluri reale, înregistrate, cu costuri de la furnizori. Fiecare apel durează cel mult 5 minute. Cererile pornesc împreună; telefoanele pot suna la momente ușor diferite.</p>
+      <label class="check-label"><input type="checkbox" name="permission" required>Am acordul pentru a apela ambele persoane.</label>
+      <p class="hint">Două apeluri reale, fără înregistrare, cu costuri de la furnizori. Fiecare apel durează cel mult 5 minute. Cererile pornesc împreună; telefoanele pot suna la momente ușor diferite.</p>
       <button class="btn primary" type="submit">Pornește ambele apeluri</button>
       <p id="parallel-error" class="inline-note" role="alert"></p>
     </form>
     <p id="parallel-overlap" role="status" aria-live="polite"></p>
     <div id="parallel-results" class="parallel-results" aria-live="polite"></div>
-    <p class="hint">Ține pagina deschisă pentru a urmări testul. Închiderea paginii nu oprește apelurile. Înregistrările apar în Istoric după procesare.</p>
+    <p class="hint">Ține pagina deschisă pentru a urmări testul. Închiderea paginii nu oprește apelurile.</p>
   </section>`;
 }
 
@@ -58,7 +58,7 @@ export function bindParallelCalls({ provider, getSetup, getPeople, onCreated }) 
   const render = () => {
     if (disposed || !root.isConnected) return;
     try { const setup = getSetup(); root.querySelector('#parallel-setup').textContent = [setup.from || 'Alege un număr', setup.agent.name, 'Română', setup.objective].filter(Boolean).join(' · '); } catch (error) { root.querySelector('#parallel-setup').textContent = error.message; }
-    form.querySelector('button[type="submit"]').disabled = busy();
+    form.querySelector('button[type="submit"]').disabled = form.dataset.enabled!=='true' || busy();
     for (const input of form.querySelectorAll('input')) input.disabled = busy();
     root.querySelector('#parallel-overlap').textContent = run.observedOverlap ? 'Ambele apeluri au fost observate în desfășurare simultan.' : run.rows.length ? 'Așteptăm ca ambele apeluri să fie conectate simultan.' : '';
     root.querySelector('#parallel-results').innerHTML = run.rows.map((row, index) => `<article class="parallel-call-result">
@@ -86,10 +86,11 @@ export function bindParallelCalls({ provider, getSetup, getPeople, onCreated }) 
     polling = false; render();
     if (!disposed && run.rows.some(row => row.status === 'starting' || row.sid && !terminal.has(row.status))) timer = setTimeout(poll, 3000);
   };
+  resetConsentOnEdit([form.elements.first,form.elements.second],[form.elements.permission]);
   form.addEventListener('input', () => { run.first = form.elements.first.value; run.second = form.elements.second.value; });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (busy() || !form.reportValidity()) return;
+    if (form.dataset.enabled!=='true' || busy() || !form.reportValidity()) return;
     const error = root.querySelector('#parallel-error'); error.textContent = '';
     let requests;
     try { requests = parallelCallRequests(getSetup(), [form.elements.first.value, form.elements.second.value], getPeople()); }
@@ -101,13 +102,13 @@ export function bindParallelCalls({ provider, getSetup, getPeople, onCreated }) 
     await Promise.all(requests.map(async (request, index) => {
       const row = run.rows[index];
       try {
-        const result = await provider('call', request);
+        const result = await provider('call', {...request,attemptId:crypto.randomUUID()});
         if (!/^CA[0-9a-f]{32}$/i.test(result.sid || '')) throw new Error('Lipsește identificatorul apelului');
         row.sid = result.sid; row.status = result.status || 'queued';
-        onCreated(result, request);
+        try { onCreated(result, request); } catch { row.error = 'Apel acceptat. Nu am putut salva detaliile locale.'; }
       } catch (problem) {
         // A timeout/5xx can occur after Twilio accepts a call. Do not offer an unsafe retry.
-        row.status = problem.status >= 400 && problem.status < 500 ? 'rejected' : 'unknown';
+        row.status = problem.outcome === 'failed' ? 'rejected' : 'unknown';
         row.error = row.status === 'unknown' ? 'Rezultat necunoscut. Verifică Istoric înainte de alt test; telefonul poate suna deja.' : problem.message;
       }
       render();

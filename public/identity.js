@@ -8,7 +8,7 @@ export const identityDefaults = {
   opening: 'Bună ziua! Aveți un moment pentru o scurtă discuție?',
   closing: 'Vă mulțumesc pentru timpul acordat. Vă doresc o zi frumoasă!',
   instructions: 'Vorbește natural și concis. Pune câte o întrebare, apoi ascultă răspunsul. Confirmă următorul pas. Nu pretinde că ai făcut programări sau modificări fără un instrument conectat.',
-  backendModel: 'gpt-6-luna', backendPrompt: 'Help the voice assistant with the stated call objective. Use web search only when enabled. No company functions are connected; do not claim that you completed external actions.',
+  backendModel: 'gpt-6.3-astra', backendPrompt: 'Help the voice assistant with the stated call objective. Use web search only when enabled. No company functions are connected; do not claim that you completed external actions.',
   reasoningEffort: '', webSearch: false
 };
 export const supportedLanguages = [
@@ -40,12 +40,17 @@ export function normalizeIdentity(value = {}) {
   const limits = { label:80,name:40,company:80,language:30,voice:30,role:80,goal:1000,addressMode:20,addressInstructions:500,introduction:600,opening:600,closing:600,instructions:6000,backendModel:50,backendPrompt:6000,reasoningEffort:20 };
   const result = {};
   for (const [key,max] of Object.entries(limits)) result[key] = String(value[key] ?? identityDefaults[key]).trim().slice(0,max);
+  // Only a given name can appear in the fixed spoken disclosure.
+  if(!/^[\p{L}]{2,24}(?:-[\p{L}]{2,14})?$/u.test(result.name) ||
+     /^(?:banca|poliția|politia|anaf|agent|doctor|avocat|procuror|vico|operator|suport|ministerul)$/iu.test(result.name)){
+    result.name=identityDefaults.name;
+  }
   result.language=languageDetails(result.language).name;
   if (!['formal','first-name','full-name','custom'].includes(result.addressMode)) result.addressMode='formal';
   if (!['marin','cedar','quartz','ripple','vesper','willow','stone','gleam'].includes(result.voice)) result.voice='marin';
   // Move existing workspaces off the previous default, including any legacy Terra setting.
-  if (['gpt-5.6-luna','gpt-5.6-terra'].includes(result.backendModel)) result.backendModel='gpt-6-luna';
-  if (!['gpt-6-luna','gpt-6-sol','gpt-5.6-sol'].includes(result.backendModel)) result.backendModel='gpt-6-luna';
+  if (['gpt-5.6-luna','gpt-5.6-terra'].includes(result.backendModel)) result.backendModel='gpt-6.3-astra';
+  if (!['gpt-6.3-astra','gpt-6-luna','gpt-6-sol','gpt-5.6-sol'].includes(result.backendModel)) result.backendModel='gpt-6.3-astra';
   if (!['','low','medium','high'].includes(result.reasoningEffort)) result.reasoningEffort='';
   result.webSearch=value.webSearch===true||value.webSearch==='true';
   return result;

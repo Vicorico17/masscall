@@ -5,16 +5,16 @@ import { parallelCallRequests } from '../public/parallel-calls.js';
 const setup = {from:'+14155550104',objective:'Confirm appointment',agent:{name:'Ana'},callPlan:{category:'Wrong category',personNotes:'Private notes for someone else',opening:'Hello',completionTrigger:'Confirmed'}};
 
 test('two-call test validates both destinations before dialing', () => {
-  for (const numbers of [['+40700000101'], ['+40700000101','bad'], ['+40700000101','+40 700 000 101']]) {
+  for (const numbers of [['+12025550101'], ['+12025550101','bad'], ['+12025550101','+1 202 555 0101']]) {
     assert.throws(() => parallelCallRequests(setup, numbers));
   }
-  assert.throws(() => parallelCallRequests({...setup,from:''}, ['+40700000101','+40700000102']));
+  assert.throws(() => parallelCallRequests({...setup,from:''}, ['+12025550101','+12025550102']));
 });
 
 test('parallel recipients get separate contexts and never inherit another selected person', () => {
-  const requests = parallelCallRequests(setup, ['+40 700 000 101','+40700000102'], [{phone:'+40700000101',name:'Maria',category:'Customers',notes:'Maria only'}]);
-  assert.equal(requests[0].contact,'Maria');
-  assert.equal(requests[0].callPlan.personNotes,'Maria only');
+  const requests = parallelCallRequests(setup, ['+1 202 555 0101','+12025550102'], [{phone:'+12025550101',name:'Contact A',category:'Customers',notes:'Contact A only'}]);
+  assert.equal(requests[0].contact,'Contact A');
+  assert.equal(requests[0].callPlan.personNotes,'Contact A only');
   assert.equal(requests[1].contact,'');
   assert.equal(requests[1].callPlan.personNotes,'');
   assert.equal(requests[1].callPlan.category,'');

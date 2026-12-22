@@ -1,4 +1,5 @@
-import {chromium,expect} from '@playwright/test';
+import {launchBrowser} from './browser.mjs';
+import {expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 
 function fixture(){
@@ -15,7 +16,7 @@ function fixture(){
  return wav;
 }
 const stereo=fixture(),call='CA'+'a'.repeat(32),recording='RE'+'b'.repeat(32);
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined});
+const browser=await launchBrowser({executablePath:process.env.CHROMIUM_BIN||undefined,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:1000}});
  const errors=[];const requests=[];let failStereo=false;
@@ -25,7 +26,7 @@ try{
   requests.push([route.request().method(),action]);
   const respond=data=>route.fulfill({json:data});
   if(action==='numbers')return respond({incoming_phone_numbers:[]});
-  if(action==='calls')return respond({calls:[{sid:call,to:'+40000000000',from:'+40000000001',status:'completed',duration:'10'}]});
+  if(action==='calls')return respond({calls:[{sid:call,to:'+12025550100',from:'+12025550101',status:'completed',duration:'10'}]});
   if(action==='recordings')return respond({recordings:[{sid:recording,status:'completed',channels:2,duration:10}]});
   if(action==='recording-transcript'){
    assert.deepEqual(route.request().postDataJSON(),{recording,call,consent:true});

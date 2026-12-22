@@ -1,0 +1,61 @@
+import {roPhone} from './phone-fixtures.mjs';
+import {launchBrowser} from './browser.mjs';
+import {expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+const base=process.env.MASSCALL_TEST_URL;
+assert.equal(process.env.MASSCALL_OFFLINE_TEST,'1');
+const mobile=roPhone(3),national='0'+mobile.slice(3);
+const browser=await launchBrowser({channel:'chrome'});
+try{
+ const page=await browser.newPage();
+ page.setDefaultTimeout(7500);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('masscall:local-funnel:v1')).counts);
+ await page.goto(base+'/?utm_source=qa&utm_medium=test&utm_campaign=demo&utm_content=private');
+ await page.locator('.sample button').first().click();
+ await page.goto(base+'/workspace?utm_source=untrusted');
+ await page.locator('#try-company').fill('Sensitive example');
+ await page.locator('#try-form button').click();
+ await page.locator('#try-next').click();
+ await page.locator('#batch').click();
+ const row={visit:1,sample:1,preview_created:1,scenario_checked:1};
+ const check=async()=>assert.deepEqual(await state(),{'qa/test/demo':row});
+ await check();
+ let signedIn=false;
+ await page.addInitScript(()=>{window.turnstile={getResponse:()=>'mock',reset(){}}});
+ await page.route('**/api/studio?*',async route=>{
+  const action=new URL(route.request().url()).searchParams.get('action');
+  const ok=json=>route.fulfill({json});
+  switch(action){
+   case 'config':return ok({enabled:true});
+   case 'me':return signedIn?ok({phone:mobile,active:false,billingEnabled:false,callsEnabled:false,agent:{name:'Andreea',company:'Exemplu',goal:'Scop fictiv',introduction:'Agent AI'}}):route.fulfill({status:401,json:{error:'Autentifică-te'}});
+   case 'login-start':return ok({status:'code-sent'});
+   case 'login-check':signedIn=true;return ok({status:'signed-in'});
+   case 'history':return ok({calls:[]});
+   default:errors.push(action);return route.abort();
+  }
+ });
+ await page.goto(base+'/workspace');
+ await page.fill('#login-phone',national);
+ await page.click('#login-form button');
+ await page.fill('#login-code','123456');
+ await page.click('#login-code-form button');
+ await expect(page.locator('#opt-out-form')).toBeVisible();
+ await expect(page.locator('#checkout')).toBeHidden();
+ await expect(page.locator('#agent-section')).toBeHidden();
+ Object.assign(row,{access_started:1,access_verified:1});
+ await check();
+ await page.goto(base+'/workspace?session_id=another_private_fixture');
+ await expect(page.locator('#studio-message')).toContainText('se verifică');
+ await expect(page.locator('#opt-out-form')).toBeVisible();
+ await expect(page.locator('#checkout')).toBeHidden();
+ await expect(page.locator('#agent-section')).toBeHidden();
+ assert.equal(new URL(page.url()).search,'');
+ await check();
+ const stored=await page.evaluate(()=>[localStorage,sessionStorage].map(s=>s.getItem('masscall:local-funnel:v1')).join(''));
+ assert.doesNotMatch(stored,/private|Sensitive|123456|untrusted|Exemplu/);
+ assert.ok(!stored.includes(national)&&!stored.includes(mobile.slice(3)),'Analytics must omit both phone formats');
+ assert.deepEqual(errors,[]);
+ console.log('PASS simulated Studio verification, disabled checkout, ignored payment redirect, first touch and privacy');
+}finally{await browser.close()}

@@ -1,23 +1,29 @@
-import {chromium,expect} from '@playwright/test';
+import {launchBrowser} from './browser.mjs';
+import {expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 const baseURL=process.env.MASSCALL_TEST_URL||'http://localhost:3000';
-const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
+const browser=await launchBrowser({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
 const page=await browser.newPage({viewport:{width:1280,height:1000}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
-const sid='CA'+'c'.repeat(32),requests=[];let status='ringing',releaseCall;
-const numbers=[{sid:'PN'+'a'.repeat(32),phone_number:'+40210000104',friendly_name:'Vico'},{sid:'PN'+'b'.repeat(32),phone_number:'+40210000105',friendly_name:'Vico secundar'}];
+const optOuts=[];
+const sid='CA'+'c'.repeat(32),requests=[];let callsEnabled=true;let status='ringing',releaseCall;
+const numbers=[{sid:'PN'+'a'.repeat(32),phone_number:'+12025550104',friendly_name:'Vico'},{sid:'PN'+'b'.repeat(32),phone_number:'+12025550105',friendly_name:'Vico secundar'}];
 try{
- await page.addInitScript(()=>{localStorage.setItem('masscall-v1',JSON.stringify({people:[{id:'ana',name:'Ana',phone:'+40735555123',category:'Existing customers'}],callTemplates:[{id:'saved-test',name:'Șablon salvat',objective:'Confirmă următorul pas.',opening:'Salută persoana.',talkingPoints:'Întreabă când poate discuta.',closing:'Mulțumește.',completionTrigger:'S-a stabilit următorul pas.',branches:[{when:'Persoana este ocupată',then:'Propune să revenim.'}]}]}))});
+ await page.addInitScript(()=>{localStorage.setItem('masscall-v1',JSON.stringify({people:[{id:'fixture',name:'Contact test',phone:'+12025550123',category:'Existing customers'}],callTemplates:[{id:'saved-test',name:'Șablon salvat',objective:'Confirmă următorul pas.',opening:'Salută persoana.',talkingPoints:'Întreabă când poate discuta.',closing:'Mulțumește.',completionTrigger:'S-a stabilit următorul pas.',branches:[{when:'Persoana este ocupată',then:'Propune să revenim.'}]}]}))});
  await page.route('**/api/**',async route=>{
   const url=new URL(route.request().url()),action=url.searchParams.get('action');let data={};
   if(action==='numbers'&&route.request().headers().authorization==='Bearer invalid-workspace-token-12345'){await route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Workspace authentication required.'})});return}
   if(action==='numbers')data={incoming_phone_numbers:numbers};
-  else if(action==='calls')data={calls:requests.length?[{sid,status,to:requests[0].to,from:numbers[0].phone_number,duration:'10'}]:[]};
-  else if(action==='engine-config')data={livekitEnabled:false};
+  else if(action==='calls')data={calls:requests.length?[{sid,status,direction:'outbound-api',to:requests[0].to,from:numbers[0].phone_number,duration:'10'}]:[]};
+  else if(action==='opt-out'){
+   optOuts.push([route.request().method(),route.request().postDataJSON()]);
+   data={suppressed:true};
+  }
+  else if(action==='engine-config')data={livekitEnabled:false,callsEnabled};
   else if(url.pathname==='/api/campaigns')data={campaigns:[]};
   else if(action==='call'){requests.push(route.request().postDataJSON());await new Promise(resolve=>{releaseCall=resolve});data={sid,status:'queued'}}
-  else if(action==='call-status')data={sid,status,to:'+40735555123'};
+  else if(action==='call-status')data={sid,status,to:'+12025550123'};
   else if(action==='hangup'){status='completed';data={sid,status}}
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
  });
@@ -28,6 +34,7 @@ try{
  await page.locator('#owner-token').fill('test-workspace-token-123456789');
  await page.locator('#owner-login button[type=submit]').click();
  await page.locator('#call-template').waitFor();
+ await expect(page.locator('#call-readiness')).toContainText('Apeluri active');
  const brandBox=await page.locator('.sidebar .brand').boundingBox(),menuBox=await page.locator('.live-workspace-menu').boundingBox();
  assert.ok(menuBox.x<brandBox.x+240&&menuBox.y>brandBox.y,'Call menu sits below the Masscall brand in the left sidebar');
  assert.ok(await page.locator('.brand-emblem img').evaluate(image=>image.complete&&image.naturalWidth>0),'Sidebar mascot loads');
@@ -44,7 +51,7 @@ try{
  assert.match(await page.locator('#real-objective').inputValue(),/programarea/);
  const goal='Confirmă programarea de mâine la ora 10:00, la recepție.';
  await page.locator('#real-objective').fill(goal);
- await page.locator('#real-person').selectOption('ana');
+ await page.locator('#real-person').selectOption('fixture');
  assert.equal(await page.locator('#real-objective').inputValue(),goal);
  assert.equal(await page.locator('#call-template').inputValue(),'starter:appointment-confirmation');
  await page.locator('#real-from').selectOption(numbers[1].phone_number);
@@ -56,8 +63,13 @@ try{
  await page.locator('#call-voice').selectOption('gleam');
  await page.locator('.live-workspace-menu [data-panel=call]').click();
  assert.equal(await page.locator('#real-objective').inputValue(),goal);
- await page.locator('#real-contact').fill('Ana');
- await page.locator('#real-to').fill('+40 (735) 555-123');
+ await page.locator('#real-contact').fill('Contact test');
+ await page.locator('#real-to').fill('+1 (202) 555-0123');
+ await page.locator('#real-call [name=consent]').check();
+ await page.locator('#real-call [name=recordingConsent]').check();
+ await page.locator('#real-to').fill('+12025550124');
+ for(const name of ['consent','recordingConsent'])await expect(page.locator('#real-call [name='+name+']')).not.toBeChecked();
+ await page.locator('#real-to').fill('+1 (202) 555-0123');
  await page.locator('#real-call [name=consent]').check();
  await page.locator('#real-call [name=recordingConsent]').check();
  await page.locator('#real-objective').fill('');
@@ -68,10 +80,10 @@ try{
  await page.waitForFunction(()=>document.querySelector('#real-call button[type=submit]').disabled);
  await page.locator('#real-call').evaluate(form=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
  await page.waitForTimeout(100);
- assert.equal(requests.length,1);
+ assert.equal(requests.length,1);assert.equal(requests[0].recordingConsent,false);
  releaseCall();
  await page.getByText('Telefonul sună',{exact:true}).waitFor();
- assert.equal(requests[0].objective,goal);assert.equal(requests[0].to,'+40735555123');assert.equal(requests[0].agent.language,'Romanian');assert.equal(requests[0].agent.voice,'gleam');assert.equal(requests[0].callPlan.templateName,'Confirmare de programare');
+ assert.equal(requests[0].objective,goal);assert.equal(requests[0].to,'+12025550123');assert.equal(requests[0].agent.language,'Romanian');assert.equal(requests[0].agent.voice,'gleam');assert.equal(requests[0].callPlan.templateName,'Confirmare de programare');
  assert.equal(await page.locator('#real-call button[type=submit]').isDisabled(),true);
  status='in-progress';
  await page.getByText('Apel conectat',{exact:true}).waitFor();
@@ -98,7 +110,7 @@ try{
   await page.route('**/api/telephony?action=call', async route => {
     const body=route.request().postDataJSON(); parallelRequests.push(body);
     if(partialFailure && body.to.endsWith('101')) {
-      await route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Test destination denied'})}); return;
+      await route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({outcome:'failed',error:'Test destination denied'})}); return;
     }
     const sid='CA'+(body.to.endsWith('101')?'d':'e').repeat(32);
     parallelStatuses.set(sid,'in-progress');
@@ -114,18 +126,24 @@ try{
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({sid:call,status:'completed',duration:10})});
   });
   await page.getByRole('button',{name:'Test două apeluri',exact:true}).click();
-  await page.getByLabel('Primul număr de telefon').fill('+40700000101');
-  await page.getByLabel('Al doilea număr de telefon').fill('+40700000101');
-  await page.getByLabel('Am acordul pentru a apela și înregistra ambele persoane.').check();
+  await page.getByLabel('Primul număr de telefon').fill('+12025550101');
+  await page.getByLabel('Al doilea număr de telefon').fill('+12025550101');
+  await page.getByLabel('Am acordul pentru a apela ambele persoane.').check();
   await page.getByRole('button',{name:'Pornește ambele apeluri',exact:true}).click();
   await expect(page.locator('#parallel-error')).toHaveText('Folosește două numere de telefon diferite.');
   assert.equal(parallelRequests.length,0);
-  await page.getByLabel('Al doilea număr de telefon').fill('+40700000102');
+  await page.getByLabel('Al doilea număr de telefon').fill('+12025550102');
+  const permission=page.getByLabel('Am acordul pentru a apela ambele persoane.');
+  await expect(permission).not.toBeChecked();
+  await page.getByRole('button',{name:'Pornește ambele apeluri',exact:true}).click();
+  assert.equal(parallelRequests.length,0);
+  await permission.check();
   await page.getByRole('button',{name:'Pornește ambele apeluri',exact:true}).click();
   await expect.poll(()=>parallelRequests.length).toBe(2);
   await expect(page.getByRole('button',{name:'Pornește ambele apeluri',exact:true})).toBeDisabled();
   pendingDials.forEach(resolve=>resolve());
   await expect(page.locator('#parallel-overlap')).toHaveText('Ambele apeluri au fost observate în desfășurare simultan.',{timeout:10000});
+  assert.ok(parallelRequests.every(r=>r.recordingConsent===false));
   assert.equal(parallelRequests[0].agent.voice,'gleam');
   assert.equal(parallelRequests[1].agent.language,'Romanian');
   assert.equal(parallelRequests[0].contact,'');
@@ -144,14 +162,51 @@ try{
   await page.locator('[data-stop-parallel="1"]').click();
   await expect(page.getByRole('button',{name:'Pornește ambele apeluri',exact:true})).toBeEnabled();
   await page.setViewportSize({width:390,height:844});
-  await page.screenshot({path:'/tmp/masscall-parallel-mobile.png',fullPage:true});
+  await page.screenshot({path:'output/playwright/parallel-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 
  assert.deepEqual(errors,[]);
  console.log('PASS: Romanian UI, CALL and MAX SETTINGS, template selection, call overrides, status polling, hangup, mobile layout.');
  await page.goto(baseURL+'/studio');assert.equal(new URL(page.url()).pathname,'/dashboard');await page.locator('#owner-token').waitFor();
- await page.goto(baseURL+'/demo.html');assert.equal(new URL(page.url()).pathname,'/');await page.locator('#demo-form').waitFor();
+ callsEnabled=false;
+ await page.locator('#owner-token').fill('test-workspace-token-123456789');
+ await page.locator('#owner-login button[type=submit]').click();
+ await expect(page.locator('#call-readiness')).toContainText('Apelurile sunt dezactivate');
+ await expect(page.locator('#real-call button[type=submit]')).toBeDisabled();
+ await expect(page.locator('#campaign-form [type=submit]')).toBeDisabled();
+ await expect(page.locator('#campaign-form [data-access]')).toContainText('dezactivată');
+ await expect(page.locator('.call-metrics')).toContainText('Analizate');
+ await expect(page.locator('#campaign-budget')).toHaveValue('500');
+ await page.setViewportSize({width:1280,height:1000});
+ await page.locator('.live-workspace-menu [data-panel=logs]').click();
+ const exclude=page.getByRole('button',{name:/Exclude de la apeluri numărul/});
+ page.once('dialog',dialog=>dialog.dismiss());
+ await exclude.click();
+ assert.equal(optOuts.length,0);
+ page.once('dialog',dialog=>dialog.accept());
+ await exclude.click();
+ await expect(page.getByRole('button',{name:'Număr exclus'})).toBeDisabled();
+ assert.deepEqual(optOuts,[['POST',{to:requests[0].to}]]);
+ await page.goto(baseURL+'/demo.html');assert.equal(new URL(page.url()).pathname,'/');
+ await expect(page.locator('.sample')).toBeVisible();
+ await expect(page.locator('#demo-form')).toBeHidden();
  assert.equal(await page.getByRole('heading',{name:'Apeluri AI, în română.'}).count(),1);
  assert.ok(await page.locator('.hero-art img').evaluate(image=>image.complete&&image.naturalWidth>0),'Brand mascot loads');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Landing page fits mobile viewport');
+ const sample=page.locator('.sample');
+ for(const [index,answer] of ['confirm','interval','Închei'].entries()){
+  await sample.locator('button').nth(index).click();
+  await expect(sample.getByRole('status')).toContainText(new RegExp(answer,'i'));
+ }
+ assert.deepEqual(errors,[]);
+ console.log('PASS: disabled calling and all three demo paths');
+ await page.goto(baseURL+'/workspace');
+ await page.locator('#try-company').fill('Atelier fictiv');
+ await page.locator('#try-case').selectOption({index:1});
+ await page.locator('#try-form button').click();
+ await page.locator('#try-next').click();
+ await expect(page.locator('#opening')).toHaveValue(/Atelier fictiv/);
+ await expect(page.locator('#title')).toHaveText('Reprogramare');
+ assert.deepEqual(errors,[]);
+ console.log('PASS: onboarding to simulator');
 }finally{await browser.close()}

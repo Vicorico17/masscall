@@ -75,3 +75,34 @@ test('closing is a neutral Romanian goodbye and stops invite no follow-up', () =
   }
   assert.match(closingInstructions('caller_requested_end'), /without another question or a recap/);
 });
+
+import {createWithdrawal} from '../lib/call-ending.js';
+test('explicit Romanian refusal or keypad 9 stops immediately and persists only once per stream',async()=>{
+ const writes=[],events=[],stops=[],releases=[];
+ const stream=id=>createWithdrawal({
+  ref:'suppression:v1:'+id.repeat(64),
+  write:key=>{writes.push(key);return new Promise(resolve=>releases.push(resolve))},
+  halt:()=>stops.push(id),report:event=>events.push(event)
+ });
+ const a=stream('a'),b=stream('b');
+ assert.equal(a.speech('Închide apelul.'),null);
+ assert.equal(a.digit('2'),null);
+ assert.equal(a.speech('Nu mă mai su'),null);
+ assert.equal(b.speech('nați!'),null);
+ const first=a.speech('nați!');
+ assert.equal(a.digit('9'),first);
+ const second=b.digit('9');
+ assert.deepEqual(stops,['a','b']);
+ assert.deepEqual(events,[]);
+ assert.deepEqual(writes,['suppression:v1:'+'a'.repeat(64),'suppression:v1:'+'b'.repeat(64)]);
+ releases.forEach(done=>done());
+ await Promise.all([first,second]);
+ assert.deepEqual(events,['bridge.withdrawal_saved','bridge.withdrawal_saved']);
+});
+test('withdrawal requires an opaque reference and reports persistence failure without private details',async()=>{
+ for(const ref of [null,'','+12025550182','suppression:v1:bad'])assert.throws(()=>createWithdrawal({ref}));
+ const events=[];
+ const stream=createWithdrawal({ref:'suppression:v1:'+'f'.repeat(64),write:async()=>{throw Error('private data')},halt:()=>events.push('stop'),report:event=>events.push(event)});
+ await stream.speech('Îmi retrag consimțământul');
+ assert.deepEqual(events,['stop','bridge.withdrawal_write_failed']);
+});

@@ -2,23 +2,37 @@
   "name": "masscall",
   "version": "0.1.0",
   "private": true,
+  "overrides": {
+    "@livekit/agents": {
+      "@livekit/throws-transformer": "0.1.9"
+    }
+  },
   "type": "module",
   "scripts": {
+    "test:reporting": "node --import ./tests/no-network.mjs --test --test-isolation=none tests/report-path.test.js tests/report-store.test.js tests/report-delivery.test.js tests/report-studio.test.js tests/report-history.test.js tests/receipt-proof.test.js",
+    "test:private-ui": "node tests/private-ui.mjs",
+    "preview:aggregate": "node server.js --offline --aggregate",
+    "report:local": "node local/report.js",
+    "test:aggregate": "node tests/aggregate-run.mjs",
+    "preview:local": "node server.js --offline",
+    "test:local": "node --import ./tests/no-network.mjs --test --test-isolation=none tests/*.test.js && node tests/local-preview.mjs",
     "dev": "node server.js",
     "start": "node server.js",
     "bridge": "node bridge/server.js",
     "livekit-agent": "node livekit/agent.js start",
-    "test": "node --test tests/*.test.js",
-    "test:ui": "node tests/ui.mjs"
+    "test": "node --import ./tests/no-network.mjs --test tests/*.test.js",
+    "test:ui": "node tests/local-preview.mjs ui",
+    "test:preview": "node tests/local-preview.mjs"
   },
   "dependencies": {
-    "@livekit/agents": "^1.9.1",
-    "@livekit/agents-plugin-openai": "^1.9.1",
-    "@livekit/protocol": "^1.52.1",
-    "livekit-server-sdk": "^2.19.1",
-    "ws": "^8.21.3"
+    "@livekit/agents": "^1.12.1",
+    "@livekit/agents-plugin-openai": "^1.12.1",
+    "@livekit/protocol": "^1.56.0",
+    "livekit-server-sdk": "^2.21.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0"
+    "@playwright/test": "^1.66.1",
+    "wrangler": "^4.176.1"
   }
 }

@@ -1,0 +1,1 @@
+{"mcpServers":{"masscall":{"type":"stdio","command":"node","args":["C:/path/to/masscall-account-adapter/server.mjs"]}}}

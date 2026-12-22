@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ro">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Masscall · Raport privat</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:70rem;padding:4vw;background:#f4f4fa;color:#231f38;font:1rem/1.5 system-ui}
+section,details{background:white;border:1px solid #dedbe8;border-radius:1rem;padding:1.4rem;margin:1rem 0}summary,h2{font-size:1.25rem;font-weight:bold;margin:0}summary,button{cursor:pointer}
+button,input,select,textarea{font:inherit;padding:.6rem .8rem;max-width:100%;border:1px solid #746a88;border-radius:.5rem}button{background:#46299a;color:white}button:disabled{opacity:.6}
+label{display:grid;gap:.3rem;margin:1rem 0}textarea{width:100%}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem}dl div{padding:1rem;background:#efedfc;border-radius:.7rem}dd{font-size:1.8rem;font-weight:bold;margin:0}
+table{width:100%;text-align:left;border-collapse:collapse;overflow-wrap:anywhere}th,td{padding:.5rem;border-bottom:1px solid #dedbe8}td:last-child{text-align:right}fieldset{padding:0;border:none;min-width:0}small{color:#54477c;font-weight:bold}
+</style>
+<script type="module" src="/reporting.js"></script>
+<main>
+<small>MASSCALL · PROTOTIP PRIVAT</small>
+<button id="logout" type="button">Deconectare</button><h1>Statistici</h1>
+<section>
+<h2>Ultimele 7 zile UTC</h2>
+<p>Include ziua în curs. Vizitele pot aparține aceleiași persoane. Etapele se numără separat. Evaluările private nu intră în totaluri.</p>
+<button id="refresh" type="button">Actualizează</button>
+<p id="status" role="status"></p>
+<div id="report" hidden>
+<dl></dl>
+<table><caption>Activitate pe zi și sursă</caption>
+<thead><tr><th>Zi UTC</th><th>Sursă / mediu / campanie</th><th>Indicator</th><th>Total</th></tr></thead><tbody></tbody></table>
+</div>
+</section>
+<details>
+<summary>Evaluarea privată a unui apel</summary>
+<p>Doar pentru apelurile contului curent. Evaluarea operatorului este separată de răspunsul clientului.</p>
+<form id="search" autocomplete="off">
+<label>Apeluri recente, în ordinea istoricului Studio<select id="call" required></select></label>
+<button>Caută apelul</button>
+</form>
+<p id="message" role="status"></p>
+<form id="edit" hidden autocomplete="off">
+<label>Rezultat<select id="result" required>
+<option value="">Alege rezultatul</option>
+<option value="goal_met">Obiectiv atins</option>
+<option value="follow_up">De revenit</option>
+<option value="not_interested">Fără interes</option>
+<option value="no_answer">Fără răspuns</option>
+<option value="wrong_number">Număr greșit</option>
+<option value="other">Alt rezultat</option>
+</select></label>
+<label>Observații fără date de contact (maximum 1.000 de caractere)<textarea id="notes" rows="4" maxlength="1000" spellcheck="false"></textarea></label>
+<button>Salvează evaluarea</button>
+</form>
+</details>
+</main>
+</html>

@@ -58,7 +58,8 @@ export function transcriptTimeline(segments,callerChannel,rows){
 }
 
 const seconds=ms=>new Intl.NumberFormat('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(ms/1000)+' s';
-export function bindReplyTiming(host,player,load,loadTranscript){
+import {showInsight} from './insights.js';
+export function bindReplyTiming(host,player,load,loadTranscript,onReview){
  const launch=host.querySelector('button'),status=host.querySelector('[role=status]'),details=host.querySelector('[data-timing-details]');
  let context,source,buffer,closed=false,segments=null,transcriptRequest=null;
  const stop=()=>{if(source){source.stop();source=null}};
@@ -105,14 +106,16 @@ export function bindReplyTiming(host,player,load,loadTranscript){
      <h3>Transcript cu timpi de răspuns</h3>
      <p class="hint">Pentru text, Masscall trimite cele două piste la OpenAI. Se pot aplica tarife de transcriere. Masscall nu salvează transcriptul. Generează-l doar dacă ai acordul necesar.</p>
      <button type="button" class="btn" data-generate-transcript>Generează transcriptul cu OpenAI</button>
-     <p class="hint" role="status"></p><ol data-transcript-lines></ol>`;
+     <p class="hint" role="status"></p><div data-insight></div><ol data-transcript-lines></ol>`;
     const lines=transcript.querySelector('[data-transcript-lines]');
     const clipAt=ms=>{stop();player.currentTime=Math.max(0,ms/1000-1);player.play().catch(()=>{})};
     const gapLabel=row=>row.gapMs===null?'Fără răspuns detectat':row.gapMs<0?`Suprapunere: ${seconds(-row.gapMs)}`:`A răspuns după ${seconds(row.gapMs)}`;
     const renderTranscript=selected=>{
      if(!lines||segments===null)return;
      lines.replaceChildren();
-     for(const entry of transcriptTimeline(segments,i,selected)){
+     const timeline=transcriptTimeline(segments,i,selected);
+     showInsight(transcript.querySelector('[data-insight]'),timeline,onReview);
+     for(const entry of timeline){
       const line=document.createElement('li'),heading=document.createElement('strong');
       const who=entry.role==='caller'?'Apelant':entry.role==='agent'?'Agent':'Marcaj audio';
       heading.textContent=`${seconds(entry.startMs)} · ${who}`;
