@@ -34,7 +34,7 @@ test('verified demo call uses a fixed Romanian agent, owned caller ID and no rec
   // Exercise the same signed context the homepage demo hands to the voice bridge.
   const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,undefined,data.recording,data.callPlan);
   assert.match(session.instructions,/Sunt Andreea, asistent AI\./);
-  assert.match(session.instructions,/Putem vorbi un minut\?/);
+  assert.match(session.instructions,/Cum ți-a fost ziua\?/);
   assert.doesNotMatch(session.instructions,/call is being recorded|pupa vico|masscall\.vercel\.app/i);
   assert.equal(session.audio.output.voice,'marin');
   assert.equal(session.delegation.responses.tools[0].name,'end_call');
@@ -45,9 +45,9 @@ test('verified demo call uses a fixed Romanian agent, owned caller ID and no rec
     schedule(fn,ms){timers.set(++sequence,{fn,ms});return sequence},cancel(id){timers.delete(id)}});
    assert.equal(ending.request(),true);ending.audioStarted();ending.playbackChanged();
    assert.deepEqual(finished,[]);
-   assert.equal([...timers.values()].some(t=>t.ms===1200),false);
+   assert.equal([...timers.values()].some(t=>t.ms===320),false);
    playbackEmpty=true;ending.playbackChanged();
-   [...timers.values()].find(t=>t.ms===1200).fn();
+   [...timers.values()].find(t=>t.ms===320).fn();
    assert.deepEqual(finished,['assistant_goodbye_finished']);
   }
 

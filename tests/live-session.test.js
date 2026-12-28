@@ -66,7 +66,7 @@ test('demo calls identify the AI but do not mention recording',()=>{
  const session=buildLiveSessionConfig(demoAgent,'',demoObjective,undefined,false);
  assert.equal(session.audio.output.voice,'marin');
  assert.match(session.instructions,/Sunt Andreea, asistent AI\./);
- assert.match(session.instructions,/Putem vorbi un minut\?/);
+ assert.match(session.instructions,/Cum ți-a fost ziua\?/);
  assert.doesNotMatch(session.instructions,/Acesta este apelul tău demonstrativ|masscall\.vercel\.app|pupa vico/);
  const opening=openingInstructions({language:'Romanian'},'','',false);
  assert.match(session.instructions,/Never claim to be human/);

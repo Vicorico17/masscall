@@ -38,10 +38,10 @@ test('end tool waits for speech and acknowledged playback, including resumed aud
   assert.deepEqual(h.finished, []);
   h.setEmpty(false); h.ending.audioStarted(); h.tick(2000);
   assert.deepEqual(h.finished, []);
-  h.setEmpty(true); h.tick(1000);
+  h.setEmpty(true); h.tick(319);
   h.ending.audioStarted(); h.setEmpty(false); h.tick(500);
   assert.deepEqual(h.finished, []);
-  h.setEmpty(true); h.tick(1200);
+  h.setEmpty(true); h.tick(320);
   assert.deepEqual(h.finished, ['assistant_goodbye_finished']);
   h.tick(30000);
   assert.equal(h.finished.length, 1);
@@ -52,9 +52,9 @@ test('duplicate end requests cannot reset the deadline when speech or marks neve
   for (const blocked of [false, true]) {
     const h = harness(); h.setEmpty(!blocked);
     assert.equal(h.ending.request(), true);
-    h.tick(15000);
+    h.tick(6000);
     assert.equal(h.ending.request(), false);
-    h.ending.audioStarted(); h.tick(5000);
+    h.ending.audioStarted(); h.tick(500);
     assert.deepEqual(h.finished, ['goodbye_timeout']);
     h.ending.request(); h.tick(30000);
     assert.equal(h.finished.length, 1);
