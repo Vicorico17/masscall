@@ -34,7 +34,7 @@ test('opening instruction asks the live agent to speak immediately with natural 
  const prompt=buildLiveSessionConfig({name:'Mihai',company:'Firma B',language:'Romanian',introduction:'Sunt {agent_name}, asistent AI la {company_name}.',opening:'Bună ziua, {first_name}!',closing:'La revedere!'},'Ioana Ionescu','Confirmă programarea').instructions;
  assert.match(prompt,/Begin with one short, warm greeting/);
  assert.match(prompt,/do not make it a separate announcement/);
- assert.match(prompt,/Sunt Mihai, agentul AI al lui Vico\./);
+ assert.match(prompt,/Sunt Mihai, asistent AI\./);
  assert.ok(prompt.includes('Bună ziua, Ioana!'));
  assert.ok(!prompt.includes('{first_name}'));
  assert.match(prompt,/pause and listen/);
@@ -46,7 +46,7 @@ test('live call language instruction covers the configured goodbye too',()=>{
  const session=buildLiveSessionConfig({language:'Italian',closing:'Goodbye for now!'});
  assert.match(session.instructions,/Speak only in Romanian throughout the call/);
  assert.match(session.instructions,/friendly goodbye in Romanian/);
- assert.match(session.instructions,/Andreea, Vico's AI agent/);
+ assert.match(session.instructions,/Andreea, an AI assistant/);
  assert.doesNotMatch(session.instructions,/masscall\.vercel\.app|pupa vico/);
  assert.match(session.instructions,/For a caller-requested stop, delegate end_call with caller_requested_end promptly/);
  assert.match(buildLiveSessionConfig({language:'Italian',opening:'Bună ziua!'}).instructions,/naturally convey this opening/);
@@ -65,7 +65,7 @@ test('per-call plan controls the opening, discussion points, closing and hangup 
 test('demo calls identify the AI but do not mention recording',()=>{
  const session=buildLiveSessionConfig(demoAgent,'',demoObjective,undefined,false);
  assert.equal(session.audio.output.voice,'marin');
- assert.match(session.instructions,/Sunt Andreea, agentul AI al lui Vico\./);
+ assert.match(session.instructions,/Sunt Andreea, asistent AI\./);
  assert.match(session.instructions,/Putem vorbi un minut\?/);
  assert.doesNotMatch(session.instructions,/Acesta este apelul tău demonstrativ|masscall\.vercel\.app|pupa vico/);
  const opening=openingInstructions({language:'Romanian'},'','',false);

@@ -33,7 +33,7 @@ test('verified demo call uses a fixed Romanian agent, owned caller ID and no rec
   const context=[...created.get('Twiml').matchAll(/name="context\d+" value="([^"]+)"/g)].map(match=>match[1]).join('');const data=JSON.parse(Buffer.from(context,'base64url').toString());assert.equal(data.agent.name,'Andreea');assert.doesNotMatch(data.objective,/Ignore the demo/);
   // Exercise the same signed context the homepage demo hands to the voice bridge.
   const session=buildLiveSessionConfig(data.agent,data.contact,data.objective,undefined,data.recording,data.callPlan);
-  assert.match(session.instructions,/Sunt Andreea, agentul AI al lui Vico\./);
+  assert.match(session.instructions,/Sunt Andreea, asistent AI\./);
   assert.match(session.instructions,/Putem vorbi un minut\?/);
   assert.doesNotMatch(session.instructions,/call is being recorded|pupa vico|masscall\.vercel\.app/i);
   assert.equal(session.audio.output.voice,'marin');

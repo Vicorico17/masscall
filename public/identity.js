@@ -1,6 +1,6 @@
 // Shared identity contract for the editor, call snapshots, and voice bridge.
 export const identityDefaults = {
-  label: 'Recepție', name: 'Andreea', company: 'Vico', language: 'Romanian',
+  label: 'Recepție', name: 'Andreea', company: 'Masscall', language: 'Romanian',
   voice: 'marin', role: 'Customer care', addressMode: 'formal',
   goal: 'Confirmă programarea și află dacă ora este potrivită.',
   addressInstructions: 'Folosește un ton politicos. Nu presupune genul sau titlul persoanei.',
@@ -12,16 +12,16 @@ export const identityDefaults = {
   reasoningEffort: '', webSearch: false
 };
 export const supportedLanguages = [
-  {name:'English',native:'English',region:'United States',flag:'🇺🇸',locale:'en-US',voice:'Polly.Joanna',recorded:'I’m one of Vico’s AI assistants, and this call is being recorded.',unrecorded:'I’m one of Vico’s AI assistants.'},
-  {name:'Romanian',native:'Română',region:'Romania',flag:'🇷🇴',locale:'ro-RO',voice:'Polly.Carmen',recorded:'Sunt unul dintre asistenții AI ai lui Vico, iar acest apel este înregistrat.',unrecorded:'Sunt unul dintre asistenții AI ai lui Vico.'},
-  {name:'Italian',native:'Italiano',region:'Italy',flag:'🇮🇹',locale:'it-IT',voice:'Polly.Bianca',recorded:'Sono uno degli assistenti AI di Vico e questa chiamata viene registrata.',unrecorded:'Sono uno degli assistenti AI di Vico.'},
-  {name:'Spanish',native:'Español',region:'Spain',flag:'🇪🇸',locale:'es-ES',voice:'Polly.Conchita',recorded:'Soy uno de los asistentes de IA de Vico y esta llamada está siendo grabada.',unrecorded:'Soy uno de los asistentes de IA de Vico.'},
-  {name:'French',native:'Français',region:'France',flag:'🇫🇷',locale:'fr-FR',voice:'Polly.Celine',recorded:'Je suis l’un des assistants IA de Vico et cet appel est enregistré.',unrecorded:'Je suis l’un des assistants IA de Vico.'},
-  {name:'German',native:'Deutsch',region:'Germany',flag:'🇩🇪',locale:'de-DE',voice:'Polly.Vicki',recorded:'Ich bin einer der KI-Assistenten von Vico und dieses Gespräch wird aufgezeichnet.',unrecorded:'Ich bin einer der KI-Assistenten von Vico.'},
-  {name:'Portuguese',native:'Português',region:'Portugal',flag:'🇵🇹',locale:'pt-PT',voice:'Polly.Ines',recorded:'Sou um dos assistentes de IA da Vico e esta chamada está a ser gravada.',unrecorded:'Sou um dos assistentes de IA da Vico.'},
-  {name:'Dutch',native:'Nederlands',region:'Netherlands',flag:'🇳🇱',locale:'nl-NL',voice:'Polly.Lotte',recorded:'Ik ben een van Vico’s AI-assistenten en dit gesprek wordt opgenomen.',unrecorded:'Ik ben een van Vico’s AI-assistenten.'},
-  {name:'Polish',native:'Polski',region:'Poland',flag:'🇵🇱',locale:'pl-PL',voice:'Polly.Ewa',recorded:'Jestem jednym z asystentów AI Vico, a ta rozmowa jest nagrywana.',unrecorded:'Jestem jednym z asystentów AI Vico.'},
-  {name:'Turkish',native:'Türkçe',region:'Turkey',flag:'🇹🇷',locale:'tr-TR',voice:'Polly.Filiz',recorded:'Vico’nun yapay zekâ asistanlarından biriyim ve bu görüşme kaydediliyor.',unrecorded:'Vico’nun yapay zekâ asistanlarından biriyim.'}
+  {name:'English',native:'English',region:'United States',flag:'🇺🇸',locale:'en-US',voice:'Polly.Joanna',recorded:'I’m one of Masscall’s AI assistants, and this call is being recorded.',unrecorded:'I’m one of Masscall’s AI assistants.'},
+  {name:'Romanian',native:'Română',region:'Romania',flag:'🇷🇴',locale:'ro-RO',voice:'Polly.Carmen',recorded:'Sunt un asistent AI, iar acest apel este înregistrat.',unrecorded:'Sunt un asistent AI.'},
+  {name:'Italian',native:'Italiano',region:'Italy',flag:'🇮🇹',locale:'it-IT',voice:'Polly.Bianca',recorded:'Sono uno degli assistenti AI di Masscall e questa chiamata viene registrata.',unrecorded:'Sono uno degli assistenti AI di Masscall.'},
+  {name:'Spanish',native:'Español',region:'Spain',flag:'🇪🇸',locale:'es-ES',voice:'Polly.Conchita',recorded:'Soy uno de los asistentes de IA de Masscall y esta llamada está siendo grabada.',unrecorded:'Soy uno de los asistentes de IA de Masscall.'},
+  {name:'French',native:'Français',region:'France',flag:'🇫🇷',locale:'fr-FR',voice:'Polly.Celine',recorded:'Je suis l’un des assistants IA de Masscall et cet appel est enregistré.',unrecorded:'Je suis l’un des assistants IA de Masscall.'},
+  {name:'German',native:'Deutsch',region:'Germany',flag:'🇩🇪',locale:'de-DE',voice:'Polly.Vicki',recorded:'Ich bin einer der KI-Assistenten von Masscall und dieses Gespräch wird aufgezeichnet.',unrecorded:'Ich bin einer der KI-Assistenten von Masscall.'},
+  {name:'Portuguese',native:'Português',region:'Portugal',flag:'🇵🇹',locale:'pt-PT',voice:'Polly.Ines',recorded:'Sou um dos assistentes de IA da Masscall e esta chamada está a ser gravada.',unrecorded:'Sou um dos assistentes de IA da Masscall.'},
+  {name:'Dutch',native:'Nederlands',region:'Netherlands',flag:'🇳🇱',locale:'nl-NL',voice:'Polly.Lotte',recorded:'Ik ben een van Masscall’s AI-assistenten en dit gesprek wordt opgenomen.',unrecorded:'Ik ben een van Masscall’s AI-assistenten.'},
+  {name:'Polish',native:'Polski',region:'Poland',flag:'🇵🇱',locale:'pl-PL',voice:'Polly.Ewa',recorded:'Jestem jednym z asystentów AI Masscall, a ta rozmowa jest nagrywana.',unrecorded:'Jestem jednym z asystentów AI Masscall.'},
+  {name:'Turkish',native:'Türkçe',region:'Turkey',flag:'🇹🇷',locale:'tr-TR',voice:'Polly.Filiz',recorded:'Masscall’nun yapay zekâ asistanlarından biriyim ve bu görüşme kaydediliyor.',unrecorded:'Masscall’nun yapay zekâ asistanlarından biriyim.'}
 ];
 export function languageDetails(value='Romanian') { return supportedLanguages.find(language=>language.name.toLowerCase()===String(value).trim().toLowerCase())||supportedLanguages[1]; }
 export function languagePolicy(value='Romanian') { const language=languageDetails(value);return `Speak only in ${language.name} throughout the call. Keep every greeting, response, and closing in ${language.name}. If saved examples or instructions use another language, convey their meaning in ${language.name} instead of repeating their original wording. Do not switch languages, even if the caller does.`; }
@@ -53,16 +53,16 @@ export function normalizeIdentity(value = {}) {
 export function vicoIntroduction(value = {}) {
   const agent=normalizeIdentity(value);
   const intros={
-    English:`I'm ${agent.name}, Vico's AI agent.`,
-    Romanian:`Sunt ${agent.name}, agentul AI al lui Vico.`,
-    Italian:`Sono ${agent.name}, l'agente IA di Vico.`,
-    Spanish:`Soy ${agent.name}, el agente de IA de Vico.`,
-    French:`Je suis ${agent.name}, l’agent IA de Vico.`,
-    German:`Ich bin ${agent.name}, Vicos KI-Agent.`,
-    Portuguese:`Sou ${agent.name}, agente de IA da Vico.`,
-    Dutch:`Ik ben ${agent.name}, de AI-agent van Vico.`,
-    Polish:`Jestem ${agent.name}, agentem AI Vico.`,
-    Turkish:`Ben ${agent.name}, Vico'nun yapay zekâ asistanıyım.`
+    English:`I'm ${agent.name}, an AI assistant.`,
+    Romanian:`Sunt ${agent.name}, asistent AI.`,
+    Italian:`Sono ${agent.name}, l'agente IA di Masscall.`,
+    Spanish:`Soy ${agent.name}, el agente de IA de Masscall.`,
+    French:`Je suis ${agent.name}, l’agent IA de Masscall.`,
+    German:`Ich bin ${agent.name}, Masscalls KI-Agent.`,
+    Portuguese:`Sou ${agent.name}, agente de IA da Masscall.`,
+    Dutch:`Ik ben ${agent.name}, de AI-agent van Masscall.`,
+    Polish:`Jestem ${agent.name}, agentem AI Masscall.`,
+    Turkish:`Ben ${agent.name}, Masscall'nun yapay zekâ asistanıyım.`
   };
   return intros[agent.language]||intros.English;
 }

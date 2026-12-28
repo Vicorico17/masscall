@@ -50,7 +50,7 @@ function begin(i){
  $('dialog').replaceChildren();
  $('step').textContent='2. Răspunde în locul clientului';
  Array.from($('options').children).forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
- say('agent','Sunt Andreea, agentul AI al lui Vico. Te sun pentru '+scenarios[i][2]+'. Îți convine ora?');
+ say('agent','Sunt Andreea, asistent AI. Te sun pentru '+scenarios[i][2]+'. Îți convine ora?');
  options(branches,false);
 }
 scenarios.forEach(([title,name],i)=>{

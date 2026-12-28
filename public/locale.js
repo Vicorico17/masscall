@@ -66,7 +66,7 @@ Object.assign(ro,{
   "Live console · Provider charges apply. The workspace owner can call valid international numbers allowed by Twilio. Calls are capped at 5 minutes.": "Apeluri reale · Se aplică tarifele furnizorilor. Poți apela numerele internaționale permise de Twilio. Durata maximă este de 5 minute."
 });
 Object.assign(ro,{
-  "Masscall call center": "Centrul de apeluri Vico",
+  "Masscall call center": "Centrul de apeluri Masscall",
   "Enter the workspace token configured in Vercel to open the call center. Real calls and number purchases can charge your Twilio account.": "Introdu codul de acces al spațiului de lucru pentru a deschide centrul de apeluri. Apelurile reale și numerele de telefon pot genera costuri.",
   "Back to the test-call page": "Înapoi la pagina de test",
   "Call center": "Centru de apeluri",

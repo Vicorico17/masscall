@@ -56,7 +56,7 @@ function showWorkspacePreview(){
   const company=$('#try-company').value.trim(),opening=question.value.trim();
   if(!company||!opening){message('Completează compania și întrebarea.');return}
   message('Exemplu local · Nu am inițiat niciun apel.',true);
-  $('#try-result').textContent='Sunt Andreea, agentul AI al lui Vico. Te sun din partea companiei '+company+'. '+opening;
+  $('#try-result').textContent='Sunt Andreea, asistent AI. Te sun din partea companiei '+company+'. '+opening;
   $('#try-next').hidden=false;
   $('#try-next').focus();
  });

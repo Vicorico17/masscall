@@ -60,3 +60,10 @@
  .sample-actions a{width:100%}
  .sample-actions{gap:0}
 }
+
+.demo-card [hidden]{display:none!important}
+#demo-form .phone-wrap{border-radius:16px;min-height:60px;background:white}
+#demo-form .phone-wrap:focus-within{box-shadow:0 0 0 4px #8944eb29;border-color:#7236c4}
+#phone{min-width:0;font-size:clamp(18px,4vw,23px);letter-spacing:.04em}
+.demo-card .primary-button{border-radius:16px;min-height:54px}
+.demo-card .message:empty{display:none}
