@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ro">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Masscall · Test de plată</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#14233b;font:16px/1.5 system-ui,sans-serif}
+main{width:min(920px,92%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:26px 0;border-bottom:1px solid #dce1ea}strong{font-size:21px;letter-spacing:-.7px}
+i{display:inline-block;width:5px;height:20px;vertical-align:middle;background:#4055df;border-radius:4px;margin:0 16px 3px 8px;box-shadow:-7px 4px #8493ff,7px -4px #8493ff}
+small,.tag{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}.tag{color:#874604;background:#ffedc8;border-radius:30px;padding:7px 12px}
+h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;line-height:1.12;margin:46px 0 10px}p,small,footer{color:#53617a}p{margin:0 0 24px}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+article{padding:clamp(20px,4vw,32px);border:1px solid #dfe4ee;border-radius:22px;background:white;box-shadow:0 7px 22px #172a5507}
+h2{font-size:22px;letter-spacing:-.04em;margin:8px 0}b{font-size:36px;letter-spacing:-1.6px}
+button{font:inherit;font-weight:600;cursor:pointer;background:white;color:#243456;border:1px solid #ccd4e5;padding:12px 14px;border-radius:12px;width:100%;margin-top:10px}
+button:hover{border-color:#4055df}button:focus-visible{outline:3px solid #e38116;outline-offset:3px}button.primary{background:#364bdd;color:white;border:1px solid #364bdd}
+button.primary:hover{background:#2839ad}button.reset{width:auto;border:none;background:none;text-decoration:underline;font-size:14px;padding:0;margin:0}
+.balance{background:#eef1ff;color:#263cbd;border-radius:16px;padding:14px 18px;margin:16px 0}
+.balance b{font-size:28px}ol{margin:14px 0 0;padding-left:22px;font-size:14px}li{padding:4px 0}li::marker{font-weight:bold;color:#465bdd}
+footer{font-size:14px;padding:24px 0 42px}.price{border-bottom:1px solid #e3e7ed;padding-bottom:15px;margin-bottom:18px}
+@media(max-width:680px){section{grid-template-columns:1fr}h1{margin-top:26px}header{padding:18px 0}}
+</style>
+<main>
+<header><strong><i></i>Masscall</strong><span class="tag">Simulare locală</span></header>
+<h1>Testează o plată</h1>
+<p>Fără card sau bani reali. Simularea rulează în browser, fără conexiune la Stripe.</p>
+<section>
+<article>
+<small>Comandă fictivă · o singură plată</small>
+<h2>Pachet de test</h2>
+<div class="row price"><b>5,00 RON</b><span>3 credite demo</span></div>
+<div id="actions"></div>
+</article>
+<article>
+<div class="row"><small>Cont de test</small><button class="reset" id="reset">Reia testul</button></div>
+<div aria-live="polite" aria-atomic="true">
+<div class="row balance"><span>Credite demo</span><b id="balance">0</b></div>
+<h2 id="status"></h2>
+<ol id="log"></ol>
+</div>
+</article>
+</section>
+<footer>Suma este ilustrativă. Nu se activează abonamente, apeluri sau credite reale. Reîncărcarea paginii șterge testul.</footer>
+</main>
+<script>
+'use strict';
+const ui=id=>document.getElementById(id);
+let state,historyLines;
+const screens={
+  ready:['Așteptare',['Simulează plata acceptată','returned'],['Simulează plata refuzată','failed']],
+  failed:['Plată refuzată',['Încearcă din nou','ready']],
+  returned:['Așteptăm confirmarea',['Simulează confirmarea plății','paid'],['Simulează rambursarea înainte de confirmare','held']],
+  paid:['Plată confirmată în demo',['Repetă confirmarea','duplicate'],['Simulează rambursarea','held']],
+  held:['Acces suspendat',['Simulează o confirmare întârziată','late']]
+};
+const messages={
+  ready:'Comandă de test pregătită.',failed:'Plata a fost refuzată. Soldul nu se schimbă.',
+  returned:'Ai revenit din pagina de plată. Soldul rămâne zero până la confirmare.',
+  paid:'Plată confirmată. Am adăugat 3 credite demo.',
+  duplicate:'Confirmare duplicată. Niciun credit în plus.',
+  held:'Rambursare simulată. Creditele sunt blocate.',
+  late:'Confirmare ignorată după rambursare.'
+};
+function render(){
+  const [title,...choices]=screens[state];
+  ui('status').textContent=title;
+  ui('balance').textContent=state==='paid'?'3':'0';
+  ui('log').replaceChildren(...historyLines.map(s=>{
+    const item=document.createElement('li');item.textContent=s;return item;
+  }));
+  ui('actions').replaceChildren(...choices.map(([label,action],i)=>{
+    const button=document.createElement('button');
+    button.textContent=label;
+    if(!i)button.className='primary';
+    button.onclick=()=>{
+      if(!screens[state].slice(1).some(pair=>pair[1]===action))return;
+      if(action!=='duplicate'&&action!=='late')state=action;
+      historyLines=[...historyLines,messages[action]].slice(-5);
+      render();ui('actions').firstElementChild.focus();
+    };
+    return button;
+  }));
+}
+function reset(){state='ready';historyLines=[messages.ready];render()}
+ui('reset').onclick=reset;
+reset();
+</script>
+</html>
