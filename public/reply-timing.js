@@ -24,10 +24,14 @@ export function activitySpans(samples,rate){
 
 export function estimateReplies(caller,agent){
  const rows=[];let index=0,pending=null;
- for(const a of agent){
+ for(let j=0;j<agent.length;j++){
+  const a=agent[j];
   while(index<caller.length&&caller[index].startMs<=a.startMs)pending=caller[index++];
   if(!pending)continue; // greeting or continuation without a new caller turn
-  rows.push({callerEndMs:pending.endMs,agentStartMs:a.startMs,gapMs:a.startMs-pending.endMs});
+  const nextCaller=caller[index]?.startMs??Infinity;
+  const candidateStartsMs=[a.startMs];
+  for(let k=j+1;k<agent.length&&agent[k].startMs<nextCaller;k++)candidateStartsMs.push(agent[k].startMs);
+  rows.push({callerEndMs:pending.endMs,agentStartMs:a.startMs,gapMs:a.startMs-pending.endMs,candidateStartsMs,openingReview:pending.startMs<agent[0].endMs});
   pending=null;
  }
  if(index<caller.length){
@@ -100,7 +104,7 @@ export function bindReplyTiming(host,player,load,loadTranscript,onReview){
     const transcript=details.querySelector('[data-call-transcript]');
     if(e.currentTarget.value===''){report.replaceChildren();transcript.replaceChildren();return}
     const i=Number(e.currentTarget.value),rows=estimateReplies(tracks[i],tracks[1-i]);
-    report.innerHTML=`<p class="hint">Estimări din înregistrare, nu din transcript. Salutul nu este inclus. Zgomotul sau un «mhm» pot fi detectate ca răspuns. Ascultă și debifează marcajele greșite. Măsurarea nu include întârzierile până la difuzorul telefonului.</p><p data-timing-summary role="status"></p><button class="btn" type="button" data-copy-timing>Copiază timpii</button><ol></ol>`;
+    report.innerHTML=`<p class="hint">Estimări din înregistrare, nu din transcript. Măsurăm primul sunet detectat al agentului. Verifică începutul apelului și lasă salutul debifat. Dacă auzi un «mhm» înaintea răspunsului, alege începutul răspunsului din listă. Măsurarea nu include întârzierile până la difuzorul telefonului.</p><p data-timing-summary role="status"></p><button class="btn" type="button" data-copy-timing>Copiază timpii</button><ol></ol>`;
     const list=report.querySelector('ol'),summary=report.querySelector('[data-timing-summary]');
     if(loadTranscript)transcript.innerHTML=`
      <h3>Transcript cu timpi de răspuns</h3>
@@ -109,7 +113,7 @@ export function bindReplyTiming(host,player,load,loadTranscript,onReview){
      <p class="hint" role="status"></p><div data-insight></div><ol data-transcript-lines></ol>`;
     const lines=transcript.querySelector('[data-transcript-lines]');
     const clipAt=ms=>{stop();player.currentTime=Math.max(0,ms/1000-1);player.play().catch(()=>{})};
-    const gapLabel=row=>row.gapMs===null?'Fără răspuns detectat':row.gapMs<0?`Suprapunere: ${seconds(-row.gapMs)}`:`A răspuns după ${seconds(row.gapMs)}`;
+    const gapLabel=row=>row.gapMs===null?'Fără răspuns detectat':row.gapMs<0?`Suprapunere: ${seconds(-row.gapMs)}`:`${row.reviewedStart?'Răspuns selectat după':'Început detectat după'} ${seconds(row.gapMs)}`;
     const renderTranscript=selected=>{
      if(!lines||segments===null)return;
      lines.replaceChildren();
@@ -156,7 +160,7 @@ export function bindReplyTiming(host,player,load,loadTranscript,onReview){
      const selected=selectedRows();
      const stats=timingStats(selected);
      renderTranscript(selected);
-     summary.textContent=(stats.count?`Mediană estimată: ${seconds(stats.medianMs)} · maxim: ${seconds(stats.maxMs)} · ${stats.count} pauze`:'Nicio pauză de răspuns măsurabilă')+` · ${stats.overlaps} suprapuneri · ${stats.noReply} fără răspuns detectat`;
+     summary.textContent=(stats.count?`Mediană estimată a marcajelor selectate: ${seconds(stats.medianMs)} · maxim: ${seconds(stats.maxMs)} · ${stats.count} pauze`:'Nicio pauză de răspuns măsurabilă')+` · ${stats.overlaps} suprapuneri · ${stats.noReply} fără răspuns detectat`;
     };
     report.querySelector('[data-copy-timing]').onclick=async()=>{
      const timingOnly=Array.from(list.children).filter(li=>li.querySelector('input').checked).map(li=>li.querySelector('label').textContent.trim());
@@ -167,11 +171,29 @@ export function bindReplyTiming(host,player,load,loadTranscript,onReview){
     };
     for(const row of rows){
      const li=document.createElement('li'),label=document.createElement('label'),check=document.createElement('input'),listen=document.createElement('button');
-     check.type='checkbox';check.checked=true;check.onchange=refresh;
-     label.append(check,' '+seconds(row.callerEndMs)+' · '+(row.gapMs===null?'fără răspuns detectat':row.gapMs<0?`suprapunere de ${seconds(-row.gapMs)}`:`pauză de ${seconds(row.gapMs)}`));
+     const labelText=document.createElement('span');
+     const labelRow=()=>{labelText.textContent=' '+seconds(row.callerEndMs)+' · '+gapLabel(row)+(row.openingReview?' · verifică începutul apelului':'')};
+     check.type='checkbox';check.checked=!row.openingReview;check.onchange=refresh;
+     label.append(check,labelText);labelRow();
      listen.className='btn';listen.type='button';listen.textContent='Ascultă la marcaj';
      listen.onclick=()=>clipAt(Math.min(row.callerEndMs,row.agentStartMs??row.callerEndMs));
-     li.append(label,' ',listen);list.append(li);
+     li.append(label,' ',listen);
+     if(row.candidateStartsMs?.length>1){
+      const choice=document.createElement('select'),choiceLabel=document.createElement('label'),preview=document.createElement('button');
+      choiceLabel.textContent='Începutul răspunsului: ';
+      for(const [index,startMs] of row.candidateStartsMs.entries()){
+       const option=document.createElement('option');
+       option.value=String(startMs);option.textContent=(index?'Fragment la ':'Primul sunet la ')+seconds(startMs);choice.append(option);
+      }
+      choice.onchange=()=>{
+       row.agentStartMs=Number(choice.value);row.gapMs=row.agentStartMs-row.callerEndMs;
+       row.reviewedStart=choice.selectedIndex>0;labelRow();refresh();
+      };
+      preview.className='btn';preview.type='button';preview.textContent='Ascultă fragmentul ales';
+      preview.onclick=()=>clipAt(row.agentStartMs);
+      choiceLabel.append(choice);li.append(document.createElement('br'),choiceLabel,' ',preview);
+     }
+     list.append(li);
     }
     refresh();
    };

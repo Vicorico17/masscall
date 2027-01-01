@@ -36,3 +36,15 @@ test('transcript pairs only an unambiguous agent line and never uses its timesta
  assert.equal(lines.find(x=>x.text==='răspuns').gaps[0].gapMs,3000);
  assert.deepEqual(lines.filter(x=>x.role==='marker').map(x=>[x.startMs,x.gaps[0].gapMs]),[[9100,2500],[11800,null]]);
 });
+
+test('caller speaking first flags possible opening; quick filler can be replaced only before the next caller turn',()=>{
+ const rows=estimateReplies(spans([160,440],[2000,2500],[8100,9000]),
+  spans([1000,1500],[2720,2880],[5900,7400],[9250,9500]));
+ assert.equal(rows[0].openingReview,true);
+ assert.equal(rows[0].gapMs,560);
+ assert.equal(rows[1].openingReview,false);
+ assert.equal(rows[1].gapMs,220);
+ assert.deepEqual(rows[1].candidateStartsMs,[2720,5900]);
+ assert.equal(rows[1].candidateStartsMs[1]-rows[1].callerEndMs,3400);
+ assert.equal(timingStats(rows.filter(row=>!row.openingReview)).medianMs,235);
+});
